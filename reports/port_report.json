@@ -1,0 +1,23 @@
+{
+    "tool": "EagleWatch AI",
+    "scan_time": "2026-12-10T02:03:51.923254-05:00",
+    "total_listening_ports": 2,
+    "ports": [
+        {
+            "protocol": "TCP",
+            "local_address": "127.0.0.1",
+            "port": 8000,
+            "status": "LISTEN",
+            "pid": 38255,
+            "process": "python"
+        },
+        {
+            "protocol": "UDP",
+            "local_address": "10.0.2.15",
+            "port": 68,
+            "status": "BOUND",
+            "pid": null,
+            "process": "Unknown"
+        }
+    ]
+}
