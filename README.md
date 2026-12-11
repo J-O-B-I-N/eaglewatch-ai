@@ -26,11 +26,18 @@ vulnerabilities and provide actionable recommendations.
 - JSON
 - Git
 
-## Project Structure
+## Project Status
 
-- monitoring/: Network and process monitoring
-- security/: Anomaly detection
-- reports/: Generated security reports
+- **Phase 1:** Local system monitoring prototype — Completed
+- **Phase 2:** Threat intelligence collection (NVD, CISA KEV, MITRE ATT&CK) — Completed
+- **Phase 3:** Software inventory and vulnerability assessment — Completed
+- **Phase 4:** Risk assessment engine and Kali package verification — Completed
+- **Phase 5:** Web dashboard — Completed
+- **Phase 6:** Automated threat intelligence updates — Completed
+
+**Next:** End-to-end integration testing and reliability improvements.
+
+**Future enhancement:** AI-powered security analysis and explanations.
 
 ## Platform
 
