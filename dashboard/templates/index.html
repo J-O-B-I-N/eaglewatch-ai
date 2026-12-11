@@ -1,0 +1,180 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="refresh" content="30">
+    <title>EagleWatch AI Dashboard</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: #101827;
+            color: #e5e7eb;
+            font-family: Arial, sans-serif;
+        }
+
+        h1 {
+            color: #38bdf8;
+            margin-bottom: 5px;
+        }
+
+        .subtitle {
+            color: #94a3b8;
+            margin-bottom: 30px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 18px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 22px;
+            border-radius: 12px;
+            border: 1px solid #334155;
+        }
+
+        .card h3 {
+            color: #94a3b8;
+            font-size: 14px;
+            margin-top: 0;
+        }
+
+        .number {
+            font-size: 30px;
+            font-weight: bold;
+            color: #38bdf8;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #1e293b;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        th, td {
+            padding: 13px;
+            text-align: left;
+            border-bottom: 1px solid #334155;
+        }
+
+        th {
+            color: #38bdf8;
+        }
+
+        .empty {
+            color: #94a3b8;
+            padding: 20px;
+        }
+
+        @media (max-width: 700px) {
+            body {
+                padding: 15px;
+            }
+
+            table {
+                font-size: 12px;
+            }
+
+            th, td {
+                padding: 9px;
+                overflow-wrap: anywhere;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🦅 EagleWatch AI</h1>
+    <p class="subtitle">
+        Linux Security Monitoring & Threat Intelligence
+    </p>
+
+    <div class="cards">
+
+        <div class="card">
+            <h3>NVD Vulnerabilities</h3>
+            <div class="number">{{ data.nvd_total }}</div>
+        </div>
+
+        <div class="card">
+            <h3>CISA KEV Records</h3>
+            <div class="number">{{ data.kev_total }}</div>
+        </div>
+
+        <div class="card">
+            <h3>MITRE Techniques</h3>
+            <div class="number">{{ data.attack_total }}</div>
+        </div>
+
+        <div class="card">
+            <h3>Installed Packages</h3>
+            <div class="number">{{ data.software_total }}</div>
+        </div>
+
+        <div class="card">
+            <h3>Risk Assessments</h3>
+            <div class="number">{{ data.risk_total }}</div>
+        </div>
+
+        <div class="card">
+            <h3>Confirmed Vulnerabilities</h3>
+            <div class="number">{{ data.confirmed }}</div>
+        </div>
+
+        <div class="card">
+            <h3>System Alerts</h3>
+            <div class="number">{{ data.alerts }}</div>
+        </div>
+
+    </div>
+
+    <h2>Vulnerability Investigation Results</h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Package</th>
+                <th>Installed Version</th>
+                <th>CVE ID</th>
+                <th>Version Assessment</th>
+                <th>Product Identity</th>
+                <th>APT Update Status</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            {% for item in data.assessments %}
+            <tr>
+                <td>{{ item.package }}</td>
+                <td>{{ item.installed_version }}</td>
+                <td>{{ item.cve_id }}</td>
+                <td>{{ item.nvd_version_assessment }}</td>
+                <td>{{ item.product_identity }}</td>
+                <td>{{ item.apt_update_status }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6" class="empty">
+                    No assessment data available yet.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</body>
+</html>
