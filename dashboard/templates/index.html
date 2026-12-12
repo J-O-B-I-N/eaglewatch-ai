@@ -1,361 +1,734 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="refresh" content="30">
-    <title>EagleWatch AI Dashboard</title>
+    <title>EagleWatch AI | Security Command Center</title>
 
     <style>
-        * {
-            box-sizing: border-box;
+        :root {
+            --bg: #080f1d;
+            --panel: #111d30;
+            --panel2: #16253b;
+            --border: #263a55;
+            --cyan: #38d9ff;
+            --blue: #548cff;
+            --green: #36d399;
+            --yellow: #fbbf24;
+            --red: #fb7185;
+            --text: #e6f0ff;
+            --muted: #91a4bd;
         }
+
+        * { box-sizing: border-box; }
 
         body {
             margin: 0;
-            padding: 30px;
-            background: #101827;
-            color: #e5e7eb;
-            font-family: Arial, sans-serif;
-        }
-
-        h1 {
-            color: #38bdf8;
-            margin-bottom: 5px;
-        }
-
-        h2 {
-            margin-top: 30px;
-        }
-
-        .subtitle {
-            color: #94a3b8;
-            margin-bottom: 30px;
-        }
-
-        .cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 18px;
-            margin-bottom: 30px;
-        }
-
-        .card, .panel {
-            background: #1e293b;
             padding: 22px;
-            border-radius: 12px;
-            border: 1px solid #334155;
+            background: radial-gradient(ellipse at top, #14243b, var(--bg) 65%);
+            color: var(--text);
+            font-family: Inter, Arial, sans-serif;
         }
 
-        .card h3 {
-            color: #94a3b8;
-            font-size: 14px;
-            margin-top: 0;
-        }
-
-        .number {
-            font-size: 30px;
-            font-weight: bold;
-            color: #38bdf8;
-        }
-
-        .scan-time {
-            font-size: 15px;
-            color: #38bdf8;
-            overflow-wrap: anywhere;
-        }
-
-        .panel {
-            margin-bottom: 25px;
-        }
-
-        .update-header {
+        header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            gap: 12px;
+            gap: 14px;
+            margin-bottom: 22px;
         }
 
-        .status {
-            font-weight: bold;
-            padding: 7px 12px;
-            border-radius: 6px;
-            background: #334155;
+        h1 {
+            margin: 0;
+            font-size: 27px;
+            letter-spacing: 1px;
         }
 
-        .success {
-            color: #4ade80;
+        h1 span { color: var(--cyan); }
+
+        .subtitle, .muted {
+            color: var(--muted);
+            font-size: 12px;
         }
 
-        .failed {
-            color: #f87171;
+        .system-status {
+            border: 1px solid #52657d;
+            background: #17263a;
+            color: var(--muted);
+            padding: 9px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: .3px;
+            transition: color .2s, background .2s, border-color .2s;
         }
 
-        .skipped {
-            color: #fbbf24;
+        .system-status.online {
+            border-color: #1d8065;
+            background: #0d302b;
+            color: var(--green);
         }
 
-        .timestamp {
-            color: #94a3b8;
-            font-size: 13px;
-            margin-top: 12px;
-            overflow-wrap: anywhere;
+        .system-status.partial {
+            border-color: #9a6b16;
+            background: #382b12;
+            color: var(--yellow);
         }
 
-        .stage-grid {
+        .system-status.offline {
+            border-color: #a43d50;
+            background: #3a1721;
+            color: var(--red);
+        }
+
+        .metrics {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 15px;
-            margin-top: 20px;
+            grid-template-columns: repeat(6, minmax(125px, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
         }
 
-        .stage-box {
-            background: #101827;
-            border: 1px solid #334155;
-            border-radius: 8px;
+        .metric, .panel {
+            background: linear-gradient(145deg, var(--panel2), var(--panel));
+            border: 1px solid var(--border);
+            border-radius: 13px;
+            box-shadow: 0 8px 24px #00000025;
+        }
+
+        .metric {
             padding: 15px;
+            min-width: 0;
         }
 
-        .stage-box h4 {
-            margin: 0 0 10px;
-            color: #e5e7eb;
+        .metric-label {
+            color: var(--muted);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .7px;
         }
 
-        .stage-box p {
-            margin: 5px 0;
-            font-size: 13px;
-            color: #94a3b8;
-            overflow-wrap: anywhere;
+        .metric-value {
+            color: var(--cyan);
+            font-size: 25px;
+            font-weight: 700;
+            margin-top: 8px;
+        }
+
+        .workspace {
+            display: grid;
+            grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+            gap: 16px;
+            align-items: stretch;
+        }
+
+        .panel {
+            padding: 17px;
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        .panel-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 13px;
+        }
+
+        h2 {
+            font-size: 15px;
+            margin: 0;
+            letter-spacing: .3px;
+        }
+
+        .panel-count {
+            color: var(--cyan);
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .scroll-area {
+            height: 390px;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+
+        .scroll-area::-webkit-scrollbar { width: 6px; }
+        .scroll-area::-webkit-scrollbar-thumb {
+            background: #385472;
+            border-radius: 10px;
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            background: #1e293b;
-            border-radius: 10px;
-            overflow: hidden;
-        }
-
-        th, td {
-            padding: 13px;
-            text-align: left;
-            border-bottom: 1px solid #334155;
+            font-size: 11px;
         }
 
         th {
-            color: #38bdf8;
+            position: sticky;
+            top: 0;
+            background: #192b43;
+            color: var(--cyan);
+            text-align: left;
+            padding: 10px 7px;
+            z-index: 1;
         }
+
+        td {
+            padding: 10px 7px;
+            border-bottom: 1px solid #293a50;
+            color: #d4e1f2;
+            overflow-wrap: anywhere;
+        }
+
+        tr:hover td { background: #20344d; }
+
+        .news-tools {
+            display: grid;
+            grid-template-columns: minmax(0, 1.5fr) minmax(150px, 1fr);
+            gap: 9px;
+            margin-bottom: 11px;
+        }
+
+        .news-tools input,
+        .news-tools select {
+            width: 100%;
+            min-width: 0;
+            padding: 10px 11px;
+            color: var(--text);
+            background: #0c192a;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            outline: none;
+            font: inherit;
+            font-size: 11px;
+        }
+
+        .news-tools input:focus,
+        .news-tools select:focus {
+            border-color: var(--cyan);
+            box-shadow: 0 0 0 2px #38d9ff20;
+        }
+
+        .news-tools select option {
+            background: #0c192a;
+            color: var(--text);
+        }
+
+        .news-filter-status {
+            color: var(--muted);
+            font-size: 10px;
+            margin: -3px 0 9px;
+        }
+
+        .news-item {
+            padding: 12px;
+            margin-bottom: 9px;
+            background: #0c192a;
+            border: 1px solid #263a55;
+            border-radius: 9px;
+            cursor: pointer;
+            transition: border-color .2s, background .2s;
+        }
+
+        .news-item:hover {
+            border-color: var(--cyan);
+            background: #142940;
+        }
+
+        .news-title {
+            color: var(--text);
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.5;
+        }
+
+        .news-meta {
+            margin-top: 6px;
+            color: var(--muted);
+            font-size: 10px;
+        }
+
+        .news-summary {
+            display: none;
+            margin-top: 9px;
+            padding-top: 9px;
+            border-top: 1px solid var(--border);
+            color: #bdcce0;
+            font-size: 11px;
+            line-height: 1.6;
+        }
+
+        .news-item.open .news-summary { display: block; }
+
+        .news-link {
+            display: inline-block;
+            margin-top: 8px;
+            color: var(--cyan);
+            font-size: 11px;
+            text-decoration: none;
+        }
+
+        .news-link:hover { text-decoration: underline; }
+
+        .tag {
+            display: inline-block;
+            padding: 3px 7px;
+            border-radius: 5px;
+            background: #173b54;
+            color: var(--cyan);
+            font-size: 9px;
+            margin-right: 5px;
+        }
+
+        .lower-workspace {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-top: 16px;
+        }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+
+        .good { color: var(--green); }
+        .warning { color: var(--yellow); }
+        .danger { color: var(--red); }
 
         .empty {
-            color: #94a3b8;
-            padding: 20px;
+            color: var(--muted);
+            padding: 25px 5px;
+            text-align: center;
+            font-size: 12px;
         }
 
-        .table-container {
-            width: 100%;
-            overflow-x: auto;
+        footer {
+            text-align: center;
+            color: #71849d;
+            font-size: 10px;
+            margin-top: 20px;
         }
 
-        @media (max-width: 700px) {
-            body {
-                padding: 15px;
-            }
+        @media (max-width: 1050px) {
+            .metrics { grid-template-columns: repeat(3, 1fr); }
+        }
 
-            table {
-                font-size: 12px;
-                min-width: 650px;
-            }
-
-            th, td {
-                padding: 9px;
-            }
+        @media (max-width: 760px) {
+            body { padding: 13px; }
+            .workspace, .lower-workspace { grid-template-columns: 1fr; }
+            .scroll-area { height: 330px; }
+            .metrics { grid-template-columns: repeat(2, 1fr); }
         }
     </style>
 </head>
 
 <body>
 
-    <h1>🦅 EagleWatch AI</h1>
-
-    <p class="subtitle">
-        Linux Security Monitoring & Threat Intelligence
-    </p>
-
-    <!-- Security Statistics -->
-
-    <div class="cards">
-
-        <div class="card">
-            <h3>NVD Vulnerabilities</h3>
-            <div class="number">{{ data.nvd_total }}</div>
-        </div>
-
-        <div class="card">
-            <h3>CISA KEV Records</h3>
-            <div class="number">{{ data.kev_total }}</div>
-        </div>
-
-        <div class="card">
-            <h3>MITRE Techniques</h3>
-            <div class="number">{{ data.attack_total }}</div>
-        </div>
-
-        <div class="card">
-            <h3>Installed Packages</h3>
-            <div class="number">{{ data.software_total }}</div>
-        </div>
-
-        <div class="card">
-            <h3>Risk Assessments</h3>
-            <div class="number">{{ data.risk_total }}</div>
-        </div>
-
-        <div class="card">
-            <h3>Confirmed Vulnerabilities</h3>
-            <div class="number">{{ data.confirmed }}</div>
-        </div>
-
-        <div class="card">
-            <h3>System Alerts</h3>
-            <div class="number">{{ data.alerts }}</div>
-        </div>
-
-        <div class="card">
-            <h3>Network Endpoints</h3>
-            <div class="number">{{ data.network_endpoints }}</div>
-        </div>
-
-        <div class="card">
-            <h3>Running Processes</h3>
-            <div class="number">{{ data.process_total }}</div>
-        </div>
-
-        <div class="card">
-            <h3>Last System Scan</h3>
-            <div class="scan-time">{{ data.scan_time }}</div>
-        </div>
-
+<header>
+    <div>
+        <h1><span>EAGLEWATCH</span> AI</h1>
+        <div class="subtitle">Intelligent Cybersecurity Monitoring & Threat Intelligence</div>
     </div>
+    <div class="system-status" id="systemStatus" data-status="checking" title="Checking monitoring services">● CHECKING STATUS</div>
+</header>
 
-    <!-- Automated Update Status -->
+<section class="metrics">
+    <div class="metric">
+        <div class="metric-label">NVD Intelligence</div>
+        <div class="metric-value">{{ data.nvd_total }}</div>
+    </div>
+    <div class="metric">
+        <div class="metric-label">CISA KEV</div>
+        <div class="metric-value">{{ data.kev_total }}</div>
+    </div>
+    <div class="metric">
+        <div class="metric-label">ATT&CK Techniques</div>
+        <div class="metric-value">{{ data.attack_total }}</div>
+    </div>
+    <div class="metric">
+        <div class="metric-label">Installed Packages</div>
+        <div class="metric-value">{{ data.software_total }}</div>
+    </div>
+    <div class="metric">
+        <div class="metric-label">Risk Assessments</div>
+        <div class="metric-value">{{ data.risk_total }}</div>
+    </div>
+    <div class="metric">
+        <div class="metric-label">Confirmed Vulnerabilities</div>
+        <div class="metric-value">{{ data.confirmed }}</div>
+    </div>
+</section>
 
-    <h2>Automated Update Status</h2>
+<main class="workspace">
 
-    <div class="panel">
-
-        <div class="update-header">
-            <h3>Overall Update Status</h3>
-
-            <span class="status
-                {% if data.update_status == 'SUCCESS' %}
-                    success
-                {% elif 'FAILED' in data.update_status %}
-                    failed
-                {% else %}
-                    skipped
-                {% endif %}
-            ">
-                {{ data.update_status }}
-            </span>
+    <section class="panel">
+        <div class="panel-heading">
+            <h2>◈ VULNERABILITY INVESTIGATION</h2>
+            <span class="panel-count">{{ data.risk_total }} ASSESSMENTS</span>
         </div>
 
-        <p class="timestamp">
-            Last intelligence update (UTC):
-            {{ data.update_timestamp }}
-        </p>
+        <div class="scroll-area">
+            {% if data.assessments %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Package</th>
+                        <th>CVE</th>
+                        <th>Version</th>
+                        <th>Assessment</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in data.assessments %}
+                    <tr>
+                        <td>{{ item.package }}</td>
+                        <td>{{ item.cve_id }}</td>
+                        <td>{{ item.installed_version }}</td>
+                        <td>{{ item.nvd_version_assessment }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty">No vulnerability assessments available.</div>
+            {% endif %}
+        </div>
+    </section>
 
-        <div class="stage-grid">
+    <section class="panel">
+        <div class="panel-heading">
+            <h2>◈ LIVE CYBER THREAT INTELLIGENCE</h2>
+            <span class="panel-count" id="newsCount">{{ data.news_total }} RECORDS</span>
+        </div>
 
-            <div class="stage-box">
-                <h4>Intelligence Collectors</h4>
+        <div class="news-tools">
+            <input type="search" id="newsSearch"
+                   placeholder="Search headlines, sources, or keywords..."
+                   aria-label="Search cyber threat intelligence">
+            <select id="newsCategory" aria-label="Filter news category">
+                <option value="all">All categories</option>
+                <option value="global">Global</option>
+                <option value="india">India / CERT-In</option>
+                <option value="ransomware">Ransomware</option>
+                <option value="zero-day">Zero-day / Exploited</option>
+                <option value="vendor">Vendor alerts</option>
+            </select>
+        </div>
+        <div class="news-filter-status" id="newsFilterStatus" aria-live="polite">
+            Showing latest threat intelligence
+        </div>
 
-                <div class="number">
-                    {{ data.collector_success }}/{{ data.collector_total }}
-                </div>
-
-                {% for item in data.collector_results %}
-                    <p>
-                        {{ item.name }}:
-                        <span class="
-                            {% if item.status == 'SUCCESS' %}success
-                            {% elif item.status == 'FAILED' %}failed
-                            {% else %}skipped{% endif %}
-                        ">
-                            {{ item.status }}
+        <div class="scroll-area" id="newsArea">
+            {% if data.news_articles %}
+                {% for article in data.news_articles %}
+                <article class="news-item">
+                    <div class="news-title">{{ article.title }}</div>
+                    <div class="news-meta">
+                        <span class="tag">
+                            {% if article.category == "OFFICIAL_ADVISORY" %}
+                                CERT-In
+                            {% else %}
+                                {{ article.source }}
+                            {% endif %}
                         </span>
-                    </p>
-                {% else %}
-                    <p>No collector results available.</p>
+                        {{ article.region }} · {{ article.display_date }}
+                    </div>
+                    <div class="news-summary">
+                        {{ article.summary or "No summary available." }}
+                        <div class="news-meta">
+                            Verification: {{ article.verification }}
+                            {% if article.advisory_id %}
+                                · {{ article.advisory_id }}
+                            {% endif %}
+                        </div>
+                        {% if article.url %}
+                        <a class="news-link"
+                           href="{{ article.url }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           onclick="event.stopPropagation()">
+                            Open original source ↗
+                        </a>
+                        {% endif %}
+                    </div>
+                </article>
                 {% endfor %}
-            </div>
-
-            <div class="stage-box">
-                <h4>Assessment Pipeline</h4>
-
-                <div class="number">
-                    {{ data.pipeline_success }}/{{ data.pipeline_total }}
-                </div>
-
-                {% for item in data.pipeline_results %}
-                    <p>
-                        {{ item.name }}:
-                        <span class="
-                            {% if item.status == 'SUCCESS' %}success
-                            {% elif item.status == 'FAILED' %}failed
-                            {% else %}skipped{% endif %}
-                        ">
-                            {{ item.status }}
-                        </span>
-                    </p>
-                {% else %}
-                    <p>No pipeline results available.</p>
-                {% endfor %}
-            </div>
-
+            {% else %}
+                <div class="empty">No threat intelligence records available.</div>
+            {% endif %}
         </div>
-    </div>
+    </section>
 
-    <!-- Vulnerability Investigation Results -->
+</main>
 
-    <h2>Vulnerability Investigation Results</h2>
+<section class="lower-workspace">
 
-    <div class="table-container">
+    <section class="panel">
+        <div class="panel-heading">
+            <h2>◈ SYSTEM MONITORING</h2>
+            <span class="panel-count">LOCAL HOST</span>
+        </div>
 
-        <table>
-            <thead>
-                <tr>
-                    <th>Package</th>
-                    <th>Installed Version</th>
-                    <th>CVE ID</th>
-                    <th>Version Assessment</th>
-                    <th>Product Identity</th>
-                    <th>APT Update Status</th>
-                </tr>
-            </thead>
+        <div class="status-row">
+            <span>Network Endpoints</span>
+            <strong>{{ data.network_endpoints }}</strong>
+        </div>
+        <div class="status-row">
+            <span>Running Processes</span>
+            <strong>{{ data.process_total }}</strong>
+        </div>
+        <div class="status-row">
+            <span>Security Alerts</span>
+            <strong>{{ data.alerts }}</strong>
+        </div>
+        <div class="status-row">
+            <span>Last System Scan</span>
+            <strong>{{ data.scan_time }}</strong>
+        </div>
+    </section>
 
-            <tbody>
-                {% for item in data.assessments %}
-                <tr>
-                    <td>{{ item.package }}</td>
-                    <td>{{ item.installed_version }}</td>
-                    <td>{{ item.cve_id }}</td>
-                    <td>{{ item.nvd_version_assessment }}</td>
-                    <td>{{ item.product_identity }}</td>
-                    <td>{{ item.apt_update_status }}</td>
-                </tr>
-                {% else %}
-                <tr>
-                    <td colspan="6" class="empty">
-                        No assessment data available yet.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <section class="panel">
+        <div class="panel-heading">
+            <h2>◈ AUTOMATION & PIPELINE</h2>
+            <span class="panel-count">INTELLIGENCE ENGINE</span>
+        </div>
 
-    </div>
+        <div class="status-row">
+            <span>Overall Update Status</span>
+            <strong>{{ data.update_status }}</strong>
+        </div>
+        <div class="status-row">
+            <span>Successful Collectors</span>
+            <strong>{{ data.collector_success }}/{{ data.collector_total }}</strong>
+        </div>
+        <div class="status-row">
+            <span>Successful Pipeline Stages</span>
+            <strong>{{ data.pipeline_success }}/{{ data.pipeline_total }}</strong>
+        </div>
+        <div class="status-row">
+            <span>Last Intelligence Update</span>
+            <strong>{{ data.update_timestamp }}</strong>
+        </div>
+    </section>
+
+</section>
+
+<footer>
+    EAGLEWATCH AI · DEFENSIVE SECURITY MONITORING · LOCAL DASHBOARD
+</footer>
+
+
+<script>
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[char]);
+    }
+
+    let currentNewsArticles = [];
+
+    function getNewsCategory(article) {
+        const text = [
+            article.title, article.summary, article.source, article.category
+        ].join(" ").toLowerCase();
+
+        if (article.region === "INDIA" || article.category === "OFFICIAL_ADVISORY") {
+            return "india";
+        }
+        if (/\bransomware\b|\bdouble extortion\b|\bdata extortion\b|\bransom\b/.test(text)) {
+            return "ransomware";
+        }
+        if (/\bzero[- ]day\b|\bactively exploited\b|\bexploited in the wild\b/.test(text)) {
+            return "zero-day";
+        }
+        if (/\bmicrosoft\b|\bapple\b|\bgoogle\b|\bcisco\b|\bmozilla\b|\badobe\b|\bfortinet\b|\bvmware\b|\boracle\b|\bgithub\b|\bvendor\b/.test(text)) {
+            return "vendor";
+        }
+        return "global";
+    }
+
+    function renderNews() {
+        const area = document.getElementById("newsArea");
+        const search = document.getElementById("newsSearch");
+        const select = document.getElementById("newsCategory");
+        const status = document.getElementById("newsFilterStatus");
+        const count = document.getElementById("newsCount");
+        if (!area || !search || !select) return;
+
+        const term = search.value.trim().toLowerCase();
+        const chosen = select.value;
+        const previousScroll = area.scrollTop;
+        const expanded = new Set(
+            [...area.querySelectorAll(".news-item.open")].map(el => el.dataset.articleKey)
+        );
+
+        const filtered = currentNewsArticles.filter(article => {
+            const category = getNewsCategory(article);
+            const searchable = [
+                article.title, article.source, article.summary, article.region,
+                article.category, article.advisory_id
+            ].join(" ").toLowerCase();
+
+            return (!term || searchable.includes(term)) &&
+                   (chosen === "all" || category === chosen);
+        });
+
+        area.innerHTML = filtered.map(article => {
+            const title = escapeHTML(article.title);
+            const source = escapeHTML(article.source || "Unknown source");
+            const region = escapeHTML(article.region || "Region unavailable");
+            const date = escapeHTML(article.display_date || "Date unavailable");
+            const summary = escapeHTML(article.summary || "No summary available.");
+            const verification = escapeHTML(article.verification || "Not specified");
+            const advisory = escapeHTML(article.advisory_id || "");
+            const url = escapeHTML(article.url || "");
+            const official = article.category === "OFFICIAL_ADVISORY";
+            const sourceLabel = official ? "CERT-In" : source;
+            const category = getNewsCategory(article);
+            const labels = {
+                india: "INDIA", ransomware: "RANSOMWARE",
+                "zero-day": "ZERO-DAY", vendor: "VENDOR ALERT", global: "GLOBAL"
+            };
+            const key = article.url || article.title || "";
+            const open = expanded.has(key) ? "open" : "";
+
+            return `
+                <article class="news-item ${open}" data-article-key="${escapeHTML(key)}">
+                    <div class="news-title">${title}</div>
+                    <div class="news-meta">
+                        <span class="tag">${sourceLabel}</span>
+                        <span class="tag">${labels[category]}</span>
+                        ${region} · ${date}
+                    </div>
+                    <div class="news-summary">
+                        ${summary}
+                        <div class="news-meta">
+                            Verification: ${verification}${advisory ? " · " + advisory : ""}
+                        </div>
+                        ${url ? `<a class="news-link" href="${url}" target="_blank"
+                            rel="noopener noreferrer">Open original source ↗</a>` : ""}
+                    </div>
+                </article>`;
+        }).join("") || '<div class="empty">No matching threat intelligence records.</div>';
+
+        area.scrollTop = previousScroll;
+        if (status) status.textContent = `Showing ${filtered.length} of ${currentNewsArticles.length} records`;
+        if (count) count.textContent = `${filtered.length} / ${currentNewsArticles.length} RECORDS`;
+    }
+
+    function updateSystemStatus(status, message) {
+        const badge = document.getElementById("systemStatus");
+        if (!badge) return;
+
+        const normalized = String(status || "").toUpperCase();
+        badge.classList.remove("online", "partial", "offline");
+
+        if (normalized === "ONLINE") {
+            badge.classList.add("online");
+            badge.textContent = "● SYSTEM ONLINE";
+        } else if (normalized === "PARTIAL") {
+            badge.classList.add("partial");
+            badge.textContent = "● PARTIAL";
+        } else {
+            badge.classList.add("offline");
+            badge.textContent = "● OFFLINE";
+        }
+
+        badge.dataset.status = normalized.toLowerCase();
+        badge.title = message || "Dashboard status unavailable";
+    }
+
+    async function refreshDashboard() {
+        try {
+            const response = await fetch("/api/dashboard", { cache: "no-store" });
+            if (!response.ok) throw new Error("Dashboard API request failed");
+            const data = await response.json();
+
+            updateSystemStatus(data.service_status, data.service_message);
+
+            const metrics = document.querySelectorAll(".metric-value");
+            const metricValues = [
+                data.nvd_total, data.kev_total, data.attack_total,
+                data.software_total, data.risk_total, data.confirmed
+            ];
+            metrics.forEach((el, index) => {
+                el.textContent = metricValues[index] ?? 0;
+            });
+
+            const vulnerabilityArea =
+                document.querySelector(".workspace .panel:first-child .scroll-area");
+
+            if (vulnerabilityArea) {
+                const oldScroll = vulnerabilityArea.scrollTop;
+                const rows = (data.assessments || []).map(item => `
+                    <tr>
+                        <td>${escapeHTML(item.package)}</td>
+                        <td>${escapeHTML(item.cve_id)}</td>
+                        <td>${escapeHTML(item.installed_version)}</td>
+                        <td>${escapeHTML(item.nvd_version_assessment)}</td>
+                    </tr>`).join("");
+
+                vulnerabilityArea.innerHTML = rows
+                    ? `<table><thead><tr><th>Package</th><th>CVE</th><th>Version</th>
+                        <th>Assessment</th></tr></thead><tbody>${rows}</tbody></table>`
+                    : '<div class="empty">No vulnerability assessments available.</div>';
+                vulnerabilityArea.scrollTop = oldScroll;
+            }
+
+            const panelCounts = document.querySelectorAll(".panel-count");
+            if (panelCounts[0]) panelCounts[0].textContent = `${data.risk_total} ASSESSMENTS`;
+
+            currentNewsArticles = data.news_articles || [];
+            renderNews();
+
+            const systemValues = document.querySelectorAll(
+                ".lower-workspace .panel:first-child .status-row strong"
+            );
+            [
+                data.network_endpoints, data.process_total, data.alerts, data.scan_time
+            ].forEach((value, index) => {
+                if (systemValues[index]) systemValues[index].textContent = value ?? "N/A";
+            });
+
+            const automationValues = document.querySelectorAll(
+                ".lower-workspace .panel:nth-child(2) .status-row strong"
+            );
+            [
+                data.update_status,
+                `${data.collector_success}/${data.collector_total}`,
+                `${data.pipeline_success}/${data.pipeline_total}`,
+                data.update_timestamp
+            ].forEach((value, index) => {
+                if (automationValues[index]) automationValues[index].textContent = value ?? "N/A";
+            });
+
+            console.log("EagleWatch AI dashboard updated:", new Date().toLocaleTimeString());
+        } catch (error) {
+            updateSystemStatus("OFFLINE", "Dashboard API is unreachable. Check that the Flask server is running.");
+            console.error("Dashboard live update failed:", error);
+        }
+    }
+
+    document.getElementById("newsSearch")?.addEventListener("input", renderNews);
+    document.getElementById("newsCategory")?.addEventListener("change", renderNews);
+
+    document.addEventListener("click", event => {
+        const article = event.target.closest(".news-item");
+        if (article && !event.target.closest("a")) article.classList.toggle("open");
+    });
+
+    refreshDashboard();
+    setInterval(refreshDashboard, 15000);
+</script>
+
 
 </body>
 </html>

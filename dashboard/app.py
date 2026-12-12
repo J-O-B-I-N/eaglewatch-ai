@@ -1,16 +1,19 @@
 
 import json
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from flask import Flask, render_template
+from flask import Flask, render_template, jsonify
 
 app = Flask(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 REPORT_DIR = BASE_DIR / "reports"
 IST = ZoneInfo("Asia/Kolkata")
+
+SYSTEM_MAX_AGE = timedelta(minutes=10)
+INTELLIGENCE_MAX_AGE = timedelta(hours=26)
 
 
 def load_json(filename, default=None):
@@ -35,29 +38,145 @@ def get_records(data, key):
     return []
 
 
-def format_ist(timestamp):
-    if not timestamp:
-        return "N/A"
+def parse_timestamp(timestamp):
+    if not isinstance(timestamp, str) or not timestamp.strip():
+        return None
 
     try:
-        dt = datetime.fromisoformat(
-            timestamp.replace("Z", "+00:00")
-        )
+        dt = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
 
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=IST)
 
-        return dt.astimezone(IST).strftime(
-            "%d %b %Y, %I:%M:%S %p IST"
-        )
-    except (ValueError, TypeError):
+        return dt.astimezone(IST)
+
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def format_ist(timestamp):
+    dt = parse_timestamp(timestamp)
+
+    if dt is None:
         return "N/A"
 
+    return dt.strftime("%d %b %Y, %I:%M:%S %p IST")
 
-@app.route("/")
-def dashboard():
 
-    # Load reports
+def parse_news_date(timestamp):
+    dt = parse_timestamp(timestamp)
+
+    if dt is not None:
+        return dt
+
+    if not isinstance(timestamp, str) or not timestamp.strip():
+        return datetime.min.replace(tzinfo=IST)
+
+    for date_format in ("%B %d, %Y", "%B  %d, %Y"):
+        try:
+            dt = datetime.strptime(timestamp.strip(), date_format)
+            return dt.replace(tzinfo=IST)
+        except (ValueError, TypeError):
+            continue
+
+    return datetime.min.replace(tzinfo=IST)
+
+
+def format_news_date(timestamp):
+    if not timestamp:
+        return "Date unavailable"
+
+    dt = parse_timestamp(timestamp)
+
+    if dt is not None:
+        return dt.strftime("%d %b %Y, %I:%M %p IST")
+
+    try:
+        dt = datetime.strptime(timestamp.strip(), "%B %d, %Y")
+        return dt.strftime("%d %b %Y")
+    except (ValueError, TypeError, AttributeError):
+        return timestamp
+
+
+def get_service_status(system, update):
+    now = datetime.now(IST)
+    problems = []
+
+    # Check system monitoring report freshness.
+    scan_time = parse_timestamp(system.get("scan_time"))
+
+    if scan_time is None:
+        problems.append("System monitoring report missing or invalid")
+    else:
+        scan_age = now - scan_time
+
+        if scan_age < timedelta(0):
+            problems.append("System monitoring timestamp is in the future")
+        elif scan_age > SYSTEM_MAX_AGE:
+            problems.append("System monitoring report is stale")
+
+    # Check intelligence update freshness and overall result.
+    update_time = parse_timestamp(update.get("timestamp_utc"))
+
+    if update_time is None:
+        problems.append("Intelligence update timestamp missing or invalid")
+    else:
+        update_age = now - update_time
+
+        if update_age < timedelta(0):
+            problems.append("Intelligence update timestamp is in the future")
+        elif update_age > INTELLIGENCE_MAX_AGE:
+            problems.append("Intelligence update is stale")
+
+    if update.get("overall_status") != "SUCCESS":
+        problems.append("Intelligence update did not complete successfully")
+
+    # Check collector results.
+    collectors = update.get("collectors", {})
+    if not isinstance(collectors, dict):
+        collectors = {}
+
+    collector_total = collectors.get("total", 0)
+    collector_success = collectors.get("successful", 0)
+
+    if (
+        not isinstance(collector_total, int)
+        or not isinstance(collector_success, int)
+        or collector_total <= 0
+        or collector_success != collector_total
+    ):
+        problems.append("One or more intelligence collectors failed")
+
+    # Check processing pipeline results.
+    pipeline = update.get("pipeline", {})
+    if not isinstance(pipeline, dict):
+        pipeline = {}
+
+    pipeline_total = pipeline.get("total", 0)
+    pipeline_success = pipeline.get("successful", 0)
+
+    if (
+        not isinstance(pipeline_total, int)
+        or not isinstance(pipeline_success, int)
+        or pipeline_total <= 0
+        or pipeline_success != pipeline_total
+    ):
+        problems.append("One or more intelligence pipeline stages failed")
+
+    if problems:
+        return {
+            "service_status": "PARTIAL",
+            "service_message": "; ".join(problems)
+        }
+
+    return {
+        "service_status": "ONLINE",
+        "service_message": "System monitoring and threat intelligence are operating normally"
+    }
+
+
+def get_dashboard_data():
+
     nvd = load_json("nvd_report.json")
     kev = load_json("kev_report.json")
     attack = load_json("attack_report.json")
@@ -66,12 +185,13 @@ def dashboard():
     system = load_json("system_report.json")
     update = load_json("intelligence_update_status.json")
 
-    # Extract intelligence records
+    news_report = load_json("combined_cyber_news_report.json")
+    news_articles = get_records(news_report, "articles")
+
     nvd_records = get_records(nvd, "vulnerabilities")
     kev_records = get_records(kev, "vulnerabilities")
     attack_records = get_records(attack, "techniques")
 
-    # Extract software inventory
     software_records = get_records(inventory, "packages")
 
     software_total = (
@@ -80,22 +200,27 @@ def dashboard():
         else len(software_records)
     )
 
-    # Extract risk assessments
     assessments = get_records(risk, "assessments")
 
-    # System monitoring
     network = system.get("network", {})
     process_monitoring = system.get("process_monitoring", {})
     security_analysis = system.get("security_analysis", {})
+
+    if not isinstance(network, dict):
+        network = {}
+
+    if not isinstance(process_monitoring, dict):
+        process_monitoring = {}
+
+    if not isinstance(security_analysis, dict):
+        security_analysis = {}
 
     network_endpoints = network.get(
         "total_network_endpoints",
         len(network.get("ports", []))
     )
 
-    process_total = process_monitoring.get(
-        "total_processes", 0
-    )
+    process_total = process_monitoring.get("total_processes", 0)
 
     alerts = security_analysis.get(
         "total_alerts",
@@ -104,12 +229,17 @@ def dashboard():
 
     confirmed = sum(
         1 for item in assessments
-        if item.get("confirmed") is True
+        if isinstance(item, dict) and item.get("confirmed") is True
     )
 
-    # Intelligence update status
     collectors = update.get("collectors", {})
     pipeline = update.get("pipeline", {})
+
+    if not isinstance(collectors, dict):
+        collectors = {}
+
+    if not isinstance(pipeline, dict):
+        pipeline = {}
 
     collector_results = collectors.get("results", [])
     pipeline_results = pipeline.get("results", [])
@@ -120,9 +250,43 @@ def dashboard():
     if not isinstance(pipeline_results, list):
         pipeline_results = []
 
-    # Dashboard data
-    data = {
-        "nvd_total": nvd.get("total_cves", len(nvd_records)),
+    # Sort news by actual publication date, newest first.
+    news_articles = sorted(
+        news_articles,
+        key=lambda item: parse_news_date(item.get("published"))
+        if isinstance(item, dict) else datetime.min.replace(tzinfo=IST),
+        reverse=True
+    )
+
+    latest_news = []
+
+    for article in news_articles[:20]:
+        if not isinstance(article, dict):
+            continue
+
+        latest_news.append({
+            **article,
+            "display_date": format_news_date(article.get("published"))
+        })
+
+    india_advisories = sum(
+        1 for item in news_articles
+        if isinstance(item, dict)
+        and item.get("category") == "OFFICIAL_ADVISORY"
+    )
+
+    global_news = sum(
+        1 for item in news_articles
+        if isinstance(item, dict)
+        and item.get("category") != "OFFICIAL_ADVISORY"
+    )
+
+    service = get_service_status(system, update)
+
+    return {
+        "nvd_total": nvd.get(
+            "total_cves", len(nvd_records)
+        ),
         "kev_total": kev.get(
             "total_vulnerabilities", len(kev_records)
         ),
@@ -139,8 +303,12 @@ def dashboard():
         "process_total": process_total,
         "scan_time": format_ist(system.get("scan_time")),
 
-        "update_status": update.get("overall_status", "UNKNOWN"),
-        "update_timestamp": update.get("timestamp_utc", "N/A"),
+        "update_status": update.get(
+            "overall_status", "UNKNOWN"
+        ),
+        "update_timestamp": update.get(
+            "timestamp_utc", "N/A"
+        ),
 
         "collector_results": collector_results,
         "collector_success": collectors.get("successful", 0),
@@ -150,10 +318,31 @@ def dashboard():
         "pipeline_success": pipeline.get("successful", 0),
         "pipeline_total": pipeline.get("total", 0),
 
-        "assessments": assessments
+        "service_status": service["service_status"],
+        "service_message": service["service_message"],
+
+        "assessments": assessments,
+
+        "news_articles": latest_news,
+        "news_total": len(news_articles),
+        "india_advisories": india_advisories,
+        "global_news": global_news
     }
 
-    return render_template("index.html", data=data)
+
+@app.route("/")
+def dashboard():
+    return render_template(
+        "index.html",
+        data=get_dashboard_data()
+    )
+
+
+@app.route("/api/dashboard")
+def dashboard_api():
+    response = jsonify(get_dashboard_data())
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 if __name__ == "__main__":
