@@ -1,278 +1,196 @@
-# 🦅 EagleWatch AI
+# EagleWatch AI
+### Intelligent Cybersecurity Monitoring and Vulnerability Intelligence
 
-### AI-Assisted Linux Security Monitoring & Threat Intelligence Platform
+EagleWatch AI is a defensive cybersecurity monitoring project designed to improve visibility into a Linux system's security posture. It brings together system monitoring, network exposure visibility, software inventory, vulnerability intelligence, and risk assessment in one dashboard.
 
-EagleWatch AI is a Python-based defensive cybersecurity project designed to monitor Linux systems, collect vulnerability intelligence, identify potential security risks, and present security information through a web dashboard.
+Rather than relying on isolated security checks, EagleWatch AI combines local system information with publicly available vulnerability intelligence to help users identify unusual conditions, investigate potential exposure, and understand security risks.
 
-The project combines system monitoring, vulnerability intelligence, software inventory, heuristic analysis, and automated risk assessment in one platform.
+> **Project status:** Active development. Core monitoring, intelligence collection, vulnerability assessment, automated updates, and dashboard features are implemented. A guided, user-friendly installer is planned.
 
-> **Project status:** Core monitoring, intelligence collection, vulnerability assessment, automation, and dashboard features implemented.
+## 1. The Problem
 
----
+System administrators and security-conscious users often need to consult multiple tools and information sources to understand their system's security posture.
 
-## 🚀 Features
+Important information can be scattered across:
 
-### 1. System Monitoring
-- Monitor running processes.
-- Identify TCP listening ports and UDP endpoints.
-- Collect system monitoring information.
-- Generate periodic system reports.
-- Detect selected suspicious conditions using heuristic rules.
+- Running processes and system resource usage.
+- Listening network services and exposed endpoints.
+- Installed software and package versions.
+- Public vulnerability databases and exploited-vulnerability lists.
+- Security alerts and investigation records.
 
-### 2. Threat Intelligence Collection
-Integrates information from:
+EagleWatch AI aims to bring these different sources together to provide a more organized view of potential security concerns.
+
+## 2. Project Objectives
+
+The main objectives are to:
+
+- Improve visibility into system processes, resource usage, and network endpoints.
+- Identify potentially unusual system conditions through heuristic monitoring.
+- Maintain an inventory of installed software.
+- Collect vulnerability intelligence from trusted public sources.
+- Compare software inventory data against vulnerability intelligence.
+- Prioritize potential security issues for further investigation.
+- Present monitoring and assessment results through a centralized dashboard.
+- Support recurring monitoring and intelligence updates.
+
+## 3. Key Features
+
+### System and Network Monitoring
+- Collects information about running processes.
+- Monitors CPU and memory usage.
+- Identifies listening TCP and bound UDP endpoints.
+- Highlights selected network exposure conditions.
+
+### Anomaly Detection
+- Applies rule-based checks to identify selected unusual conditions.
+- Flags high CPU usage and high memory usage.
+- Highlights TCP services listening on all network interfaces.
+
+These are heuristic indicators, not proof of malicious activity.
+
+### Software Inventory
+- Collects installed package information using the system package manager.
+- Records installed package versions.
+- Provides inventory data for vulnerability assessment.
+
+### Vulnerability Intelligence
+Collects information from public security intelligence sources:
 
 - **NVD:** National Vulnerability Database.
 - **CISA KEV:** Known Exploited Vulnerabilities Catalog.
-- **MITRE ATT&CK:** Adversary tactics and techniques.
+- **MITRE ATT&CK:** Adversary tactics and techniques knowledge base.
 
-### 3. Software Inventory
-- Collect installed Linux package information.
-- Identify installed package versions.
-- Generate a local software inventory.
+### Vulnerability Assessment and Risk Prioritization
+- Compares installed software inventory against vulnerability intelligence.
+- Enriches candidate findings with available NVD information.
+- Evaluates applicable version information where product identity and version data allow.
+- Identifies issues requiring further investigation.
+- Separates confirmed findings from unverified or unevaluated candidates.
 
-### 4. Vulnerability Assessment
-- Match installed package names against vulnerability intelligence.
-- Enrich candidate CVEs with NVD information.
-- Evaluate applicable version ranges where product identity and version data permit.
-- Compare package versions against local APT candidate versions.
-- Generate risk assessment reports.
+A candidate match or high investigation priority does not automatically mean that a system is vulnerable.
 
-**Important:** A candidate match is not proof of a vulnerability. Distribution-specific patches, backports, product identity differences, and incomplete version information can affect assessment results.
+### Automated Updates and Monitoring
+- Supports scheduled system monitoring.
+- Supports scheduled vulnerability intelligence collection and assessment.
+- Records update and pipeline execution status.
 
-### 5. Automated Intelligence Updates
-The automated intelligence pipeline performs:
+### Centralized Dashboard
+Provides a consolidated view of:
 
-1. NVD vulnerability collection.
-2. CISA KEV collection.
-3. MITRE ATT&CK collection.
-4. Software inventory generation.
-5. Vulnerability candidate matching.
-6. CVE enrichment.
-7. Risk assessment.
-
-The pipeline records execution status and reports successful, failed, or skipped stages.
-
-### 6. Web Dashboard
-Built using Flask, the dashboard displays:
-
-- NVD vulnerability records.
-- CISA KEV records.
-- MITRE ATT&CK techniques.
-- Installed software packages.
-- Risk assessments.
+- Collected vulnerability intelligence.
+- Installed software inventory.
+- Vulnerability assessment results.
 - Confirmed vulnerability count.
 - System alerts.
-- Network endpoints.
-- Running processes.
-- Last system scan in IST.
-- Automated collector and pipeline status.
+- Network endpoints and running processes.
+- Automated collector and assessment pipeline status.
+- Latest system scan time.
 
----
+## 4. How EagleWatch AI Improves Security Visibility
 
-## 🛠️ Technology Stack
+EagleWatch AI connects information that is often examined separately.
 
-| Technology | Purpose |
+| Security information | How it helps |
 |---|---|
-| Python | Main programming language |
-| Kali Linux | Development and monitoring environment |
-| psutil | System and process monitoring |
-| Requests | API and intelligence collection |
-| Flask | Web dashboard |
-| NVD API | Vulnerability intelligence |
-| CISA KEV | Exploited vulnerability intelligence |
-| MITRE ATT&CK | Threat intelligence |
-| dpkg-query | Software inventory |
-| APT | Package version information |
-| Cron | Scheduled automation |
-| Git & GitHub | Version control |
+| Process monitoring | Provides visibility into running applications and resource usage. |
+| Network monitoring | Shows listening and bound network endpoints. |
+| Software inventory | Establishes which packages and versions are installed. |
+| Vulnerability intelligence | Provides public information about known security weaknesses. |
+| Risk assessment | Helps prioritize findings that need further investigation. |
+| Dashboard | Makes the collected information easier to review. |
+| Scheduled monitoring | Helps maintain recurring visibility over time. |
 
----
+The goal is to support investigation and awareness, not to replace professional security analysis or established vulnerability-management tools.
 
-## 📁 Project Structure
+## 5. System Architecture
 
-```text
-eaglewatch-ai/
-│
-├── monitoring/
-│   ├── port_monitor.py
-│   ├── process_monitor.py
-│   ├── system_monitor.py
-│   ├── software_inventory.py
-│   └── auto_monitor.py
-│
-├── security/
-│   ├── anomaly_detector.py
-│   ├── vulnerability_matcher.py
-│   ├── risk_engine.py
-│   ├── version_checker.py
-│   ├── distro_checker.py
-│   └── kali_package_checker.py
-│
-├── intelligence/
-│   ├── nvd_collector.py
-│   ├── kev_collector.py
-│   ├── attack_collector.py
-│   ├── intelligence_engine.py
-│   ├── cve_enricher.py
-│   └── auto_update.py
-│
-├── dashboard/
-│   ├── app.py
-│   └── templates/
-│       └── index.html
-│
-├── reports/
-├── logs/
-├── backups/
-├── .gitignore
-└── README.md
-```
+EagleWatch AI is organized into five main components:
 
----
+- **Monitoring:** Collects local system, process, network, and software inventory information.
+- **Security:** Performs heuristic anomaly detection, vulnerability matching, version checks, and risk assessment.
+- **Intelligence:** Collects and enriches public vulnerability and threat intelligence.
+- **Dashboard:** Presents monitoring and assessment information through a web interface.
+- **Reports:** Stores generated reports and execution status locally.
 
-## ⚙️ Installation
+## 6. Technology Stack
 
-### Requirements
-- Kali Linux or a compatible Debian-based Linux distribution.
-- Python 3.
-- Git.
-- Internet connection for intelligence collection.
+- Python
+- Kali Linux
+- psutil
+- Requests
+- Flask
+- NVD API
+- CISA KEV Catalog
+- MITRE ATT&CK STIX data
+- Debian package-management utilities
+- Cron for scheduled execution
 
-### Clone the repository
-
-```bash
-git clone https://github.com/J-O-B-I-N/eaglewatch-ai.git
-
-cd eaglewatch-ai
-```
-
-### Create a virtual environment
-
-```bash
-python -m venv venv
-
-source venv/bin/activate
-```
-
-### Install dependencies
-
-```bash
-pip install psutil requests flask
-```
-
----
-
-## ▶️ Running EagleWatch AI
-
-### Run system monitoring
-
-```bash
-python -m monitoring.system_monitor
-```
-
-### Run software inventory
-
-```bash
-python -m monitoring.software_inventory
-```
-
-### Run vulnerability intelligence collection
-
-```bash
-python -m intelligence.auto_update
-```
-
-### Start the dashboard
-
-```bash
-python -m dashboard.app
-```
-
-Open the dashboard in your browser:
-
-```text
-http://127.0.0.1:5000
-```
-
----
-
-## ⏰ Automated Monitoring
-
-Cron is configured to schedule:
-
-| Task | Schedule |
-|---|---|
-| System monitoring | Every 5 minutes |
-| Intelligence update | Daily at 2:00 AM IST |
-
-Example cron configuration:
-
-```cron
-0 2 * * * cd /home/kali/eaglewatch-ai && /home/kali/eaglewatch-ai/venv/bin/python -m intelligence.auto_update >> /home/kali/eaglewatch-ai/logs/intelligence_update.log 2>&1
-
-*/5 * * * * cd /home/kali/eaglewatch-ai && /home/kali/eaglewatch-ai/venv/bin/python -m monitoring.system_monitor >> /home/kali/eaglewatch-ai/logs/system_monitor.log 2>&1
-```
-
-Scheduled jobs execute only while the virtual machine is running.
-
----
-
-## 📊 Current Development Status
+## 7. Current Development Status
 
 | Component | Status |
 |---|---|
 | Process monitoring | Implemented |
-| Port monitoring | Implemented |
-| System monitoring | Implemented |
+| Network endpoint monitoring | Implemented |
+| System resource monitoring | Implemented |
 | Heuristic anomaly detection | Implemented |
-| NVD collector | Implemented |
-| CISA KEV collector | Implemented |
-| MITRE ATT&CK collector | Implemented |
 | Software inventory | Implemented |
-| Vulnerability matching | Implemented |
-| CVE enrichment | Implemented |
+| NVD collection | Implemented |
+| CISA KEV collection | Implemented |
+| MITRE ATT&CK collection | Implemented |
+| Vulnerability candidate matching | Implemented |
 | Version assessment | Implemented |
-| Kali package checking | Implemented |
-| Risk assessment engine | Implemented |
+| Risk prioritization | Implemented |
 | Automated intelligence pipeline | Implemented |
-| Cron scheduling | Configured |
+| Scheduled monitoring | Implemented |
 | Flask dashboard | Implemented |
-| Dashboard update status | Implemented |
-| IST scan timestamp | Implemented |
+| Historical trend analysis | Planned |
+| Guided one-command installer | Planned |
+| AI-assisted finding explanations | Planned |
 
----
+## 8. Installation and Usage
 
-## 🔒 Security and Limitations
+EagleWatch AI is currently under active development and has been developed and tested in a Kali Linux environment.
 
-- Designed for defensive monitoring and authorized systems.
-- Uses heuristic rules; alerts are not definitive proof of malicious activity.
-- Vulnerability candidates require further verification.
-- Kali-specific patch status may remain unverified when authoritative distribution-specific advisory information is unavailable.
-- External intelligence services may impose API rate limits.
-- Local reports and logs may contain system information and should remain private.
-- API keys, passwords, access tokens, and sensitive reports must not be committed to GitHub.
+A simplified installation experience is planned. The intended installer will check system requirements, prepare the Python environment, install compatible dependencies, and offer automated monitoring configuration.
 
----
+**The guided installer is not yet available.** Until it is released, the current setup and execution instructions are intended primarily for developers and testers.
 
-## 🎯 Future Improvements
+## 9. Important Limitations
 
-- AI-assisted security report explanations.
-- Improved anomaly detection.
-- More comprehensive vulnerability verification.
-- Historical monitoring and trend analysis.
-- Advanced dashboard visualizations.
-- Alert notifications.
-- Improved distribution-specific vulnerability intelligence.
+- Heuristic alerts can produce false positives.
+- Vulnerability candidate matching does not establish that a package is vulnerable.
+- Product naming differences can prevent reliable matching.
+- Version-range information may be incomplete or unavailable.
+- Distribution-specific security fixes and backported patches may not be reflected in upstream vulnerability data.
+- Kali Linux package status cannot always be verified using Debian vulnerability information.
+- An installed package matching the latest repository candidate does not independently prove that every associated vulnerability is fixed.
+- The dashboard presents collected reports; it does not itself perform the scans.
 
----
+EagleWatch AI should be treated as a defensive monitoring and investigation-support tool, not as a guarantee that a system is secure.
 
-## 👨‍💻 Author
+## 10. Future Development
 
-**GitHub:** [J-O-B-I-N](https://github.com/J-O-B-I-N)
+Planned improvements include:
 
-**Repository:** [EagleWatch AI](https://github.com/J-O-B-I-N/eaglewatch-ai)
+- Historical monitoring and security trend analysis.
+- Improved vulnerability identification and package-to-product matching.
+- A guided installer for easier deployment.
+- Automated dependency and environment checks.
+- More detailed investigation explanations.
+- Optional AI-assisted summaries of security findings.
+- Improved reporting and export capabilities.
 
----
+## 11. Developer Information
 
-*EagleWatch AI — Monitor. Detect. Analyze. Protect.*
+Git and the source repository are intended for developers who want to inspect, modify, test, or contribute to EagleWatch AI.
+
+**Source repository:** https://github.com/J-O-B-I-N/eaglewatch-ai
+
+Developer setup and execution instructions will be maintained separately from the normal user installation guide.
+
+## 12. Project Purpose
+
+EagleWatch AI is being developed to make defensive security monitoring and vulnerability awareness more organized and accessible by connecting local system visibility with public security intelligence.
+
+**Built as a defensive cybersecurity project.**
