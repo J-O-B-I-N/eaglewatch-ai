@@ -1,3 +1,4 @@
+<img width="1917" height="1041" alt="Screenshot 2026-12-12 131540" src="https://github.com/user-attachments/assets/4617128d-ebcd-4fb1-a643-3bf561ff93b6" />
 # EagleWatch AI
 ### Intelligent Cybersecurity Monitoring and Vulnerability Intelligence
 
