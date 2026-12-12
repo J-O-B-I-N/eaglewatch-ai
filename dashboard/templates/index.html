@@ -25,6 +25,10 @@
             margin-bottom: 5px;
         }
 
+        h2 {
+            margin-top: 30px;
+        }
+
         .subtitle {
             color: #94a3b8;
             margin-bottom: 30px;
@@ -37,7 +41,7 @@
             margin-bottom: 30px;
         }
 
-        .card {
+        .card, .panel {
             background: #1e293b;
             padding: 22px;
             border-radius: 12px;
@@ -54,6 +58,76 @@
             font-size: 30px;
             font-weight: bold;
             color: #38bdf8;
+        }
+
+        .scan-time {
+            font-size: 15px;
+            color: #38bdf8;
+            overflow-wrap: anywhere;
+        }
+
+        .panel {
+            margin-bottom: 25px;
+        }
+
+        .update-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .status {
+            font-weight: bold;
+            padding: 7px 12px;
+            border-radius: 6px;
+            background: #334155;
+        }
+
+        .success {
+            color: #4ade80;
+        }
+
+        .failed {
+            color: #f87171;
+        }
+
+        .skipped {
+            color: #fbbf24;
+        }
+
+        .timestamp {
+            color: #94a3b8;
+            font-size: 13px;
+            margin-top: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .stage-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .stage-box {
+            background: #101827;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 15px;
+        }
+
+        .stage-box h4 {
+            margin: 0 0 10px;
+            color: #e5e7eb;
+        }
+
+        .stage-box p {
+            margin: 5px 0;
+            font-size: 13px;
+            color: #94a3b8;
+            overflow-wrap: anywhere;
         }
 
         table {
@@ -79,6 +153,11 @@
             padding: 20px;
         }
 
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+        }
+
         @media (max-width: 700px) {
             body {
                 padding: 15px;
@@ -86,11 +165,11 @@
 
             table {
                 font-size: 12px;
+                min-width: 650px;
             }
 
             th, td {
                 padding: 9px;
-                overflow-wrap: anywhere;
             }
         }
     </style>
@@ -99,9 +178,12 @@
 <body>
 
     <h1>🦅 EagleWatch AI</h1>
+
     <p class="subtitle">
         Linux Security Monitoring & Threat Intelligence
     </p>
+
+    <!-- Security Statistics -->
 
     <div class="cards">
 
@@ -140,41 +222,140 @@
             <div class="number">{{ data.alerts }}</div>
         </div>
 
+        <div class="card">
+            <h3>Network Endpoints</h3>
+            <div class="number">{{ data.network_endpoints }}</div>
+        </div>
+
+        <div class="card">
+            <h3>Running Processes</h3>
+            <div class="number">{{ data.process_total }}</div>
+        </div>
+
+        <div class="card">
+            <h3>Last System Scan</h3>
+            <div class="scan-time">{{ data.scan_time }}</div>
+        </div>
+
     </div>
+
+    <!-- Automated Update Status -->
+
+    <h2>Automated Update Status</h2>
+
+    <div class="panel">
+
+        <div class="update-header">
+            <h3>Overall Update Status</h3>
+
+            <span class="status
+                {% if data.update_status == 'SUCCESS' %}
+                    success
+                {% elif 'FAILED' in data.update_status %}
+                    failed
+                {% else %}
+                    skipped
+                {% endif %}
+            ">
+                {{ data.update_status }}
+            </span>
+        </div>
+
+        <p class="timestamp">
+            Last intelligence update (UTC):
+            {{ data.update_timestamp }}
+        </p>
+
+        <div class="stage-grid">
+
+            <div class="stage-box">
+                <h4>Intelligence Collectors</h4>
+
+                <div class="number">
+                    {{ data.collector_success }}/{{ data.collector_total }}
+                </div>
+
+                {% for item in data.collector_results %}
+                    <p>
+                        {{ item.name }}:
+                        <span class="
+                            {% if item.status == 'SUCCESS' %}success
+                            {% elif item.status == 'FAILED' %}failed
+                            {% else %}skipped{% endif %}
+                        ">
+                            {{ item.status }}
+                        </span>
+                    </p>
+                {% else %}
+                    <p>No collector results available.</p>
+                {% endfor %}
+            </div>
+
+            <div class="stage-box">
+                <h4>Assessment Pipeline</h4>
+
+                <div class="number">
+                    {{ data.pipeline_success }}/{{ data.pipeline_total }}
+                </div>
+
+                {% for item in data.pipeline_results %}
+                    <p>
+                        {{ item.name }}:
+                        <span class="
+                            {% if item.status == 'SUCCESS' %}success
+                            {% elif item.status == 'FAILED' %}failed
+                            {% else %}skipped{% endif %}
+                        ">
+                            {{ item.status }}
+                        </span>
+                    </p>
+                {% else %}
+                    <p>No pipeline results available.</p>
+                {% endfor %}
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Vulnerability Investigation Results -->
 
     <h2>Vulnerability Investigation Results</h2>
 
-    <table>
-        <thead>
-            <tr>
-                <th>Package</th>
-                <th>Installed Version</th>
-                <th>CVE ID</th>
-                <th>Version Assessment</th>
-                <th>Product Identity</th>
-                <th>APT Update Status</th>
-            </tr>
-        </thead>
+    <div class="table-container">
 
-        <tbody>
-            {% for item in data.assessments %}
-            <tr>
-                <td>{{ item.package }}</td>
-                <td>{{ item.installed_version }}</td>
-                <td>{{ item.cve_id }}</td>
-                <td>{{ item.nvd_version_assessment }}</td>
-                <td>{{ item.product_identity }}</td>
-                <td>{{ item.apt_update_status }}</td>
-            </tr>
-            {% else %}
-            <tr>
-                <td colspan="6" class="empty">
-                    No assessment data available yet.
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+        <table>
+            <thead>
+                <tr>
+                    <th>Package</th>
+                    <th>Installed Version</th>
+                    <th>CVE ID</th>
+                    <th>Version Assessment</th>
+                    <th>Product Identity</th>
+                    <th>APT Update Status</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in data.assessments %}
+                <tr>
+                    <td>{{ item.package }}</td>
+                    <td>{{ item.installed_version }}</td>
+                    <td>{{ item.cve_id }}</td>
+                    <td>{{ item.nvd_version_assessment }}</td>
+                    <td>{{ item.product_identity }}</td>
+                    <td>{{ item.apt_update_status }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="empty">
+                        No assessment data available yet.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+    </div>
 
 </body>
 </html>
