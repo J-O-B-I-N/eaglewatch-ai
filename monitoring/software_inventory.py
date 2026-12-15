@@ -11,7 +11,11 @@ def get_installed_software():
 
     try:
         result = subprocess.run(
-            ["dpkg-query", "-W", "-f=${binary:Package}\t${Version}\n"],
+            [
+                "dpkg-query",
+                "-W",
+                "-f=${binary:Package}\t${Version}\t${source:Package}\t${Architecture}\n"
+            ],
             capture_output=True,
             text=True,
             check=True
@@ -20,12 +24,14 @@ def get_installed_software():
         software_list = []
 
         for line in result.stdout.splitlines():
-            parts = line.split("\t", 1)
+            parts = line.split("\t")
 
-            if len(parts) == 2:
+            if len(parts) == 4:
                 software_list.append({
                     "name": parts[0],
-                    "version": parts[1]
+                    "version": parts[1],
+                    "source_package": parts[2] or parts[0],
+                    "architecture": parts[3]
                 })
 
         return software_list
@@ -71,4 +77,9 @@ if __name__ == "__main__":
         print("\nFirst 15 installed packages:")
 
         for package in software[:15]:
-            print(package["name"], "| Version:", package["version"])
+            print(
+                package["name"],
+                "| Version:", package["version"],
+                "| Source:", package["source_package"],
+                "| Architecture:", package["architecture"]
+            )
