@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily EagleWatch AI intelligence update
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+Unit=eaglewatch-intelligence.service
+
+[Install]
+WantedBy=timers.target

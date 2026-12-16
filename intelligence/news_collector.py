@@ -1,9 +1,12 @@
 
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 import feedparser
 
@@ -53,13 +56,72 @@ def parse_date(entry):
 
     if date_value:
         try:
-            return parsedate_to_datetime(date_value).astimezone(
+            parsed = parsedate_to_datetime(date_value)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(
                 timezone.utc
             ).isoformat()
         except (TypeError, ValueError, OverflowError):
             pass
 
     return None
+
+
+def valid_article(article):
+    if not isinstance(article, dict):
+        return False
+    published = article.get("published")
+    return (
+        isinstance(article.get("title"), str) and bool(article["title"].strip())
+        and isinstance(article.get("source"), str) and bool(article["source"].strip())
+        and isinstance(article.get("url"), str)
+        and canonical_url(article["url"]) is not None
+        and isinstance(article.get("summary"), str)
+        and (published is None or isinstance(published, str))
+    )
+
+
+def canonical_url(value):
+    try:
+        parts = urlsplit(value.strip())
+        if parts.scheme.lower() not in {"http", "https"} or not parts.hostname:
+            return None
+        host = parts.hostname.lower()
+        if parts.port:
+            host += f":{parts.port}"
+        query = urlencode(sorted(
+            (key, val) for key, val in parse_qsl(parts.query, keep_blank_values=True)
+            if not key.lower().startswith("utm_") and key.lower() not in {"fbclid", "gclid"}
+        ))
+        return urlunsplit((parts.scheme.lower(), host, parts.path.rstrip("/") or "/", query, ""))
+    except (AttributeError, ValueError):
+        return None
+
+
+def validate_report(report):
+    return (
+        isinstance(report, dict)
+        and isinstance(report.get("collected_at"), str)
+        and isinstance(report.get("articles"), list)
+        and all(valid_article(article) for article in report["articles"])
+        and report.get("total_articles") == len(report["articles"])
+    )
+
+
+def publish_report(report):
+    if not validate_report(report):
+        raise ValueError("Refusing to publish an invalid RSS report.")
+    descriptor, temporary = tempfile.mkstemp(prefix=".cyber_news_report.", suffix=".tmp", dir=REPORT_DIR)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            json.dump(report, file, indent=4, ensure_ascii=False)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, OUTPUT_FILE)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def collect_news():
@@ -75,22 +137,26 @@ def collect_news():
         try:
             feed = feedparser.parse(feed_info["url"])
 
-            if feed.bozo and not feed.entries:
+            if feed.bozo:
                 raise ValueError(str(feed.bozo_exception))
 
             collected = 0
 
             for entry in feed.entries[:30]:
-                url = entry.get("link", "").strip()
+                url = entry.get("link", "").strip() if isinstance(entry, dict) else ""
 
-                if not url or url in seen_urls:
+                normalized_url = canonical_url(url)
+                if not url or normalized_url is None or normalized_url in seen_urls:
                     continue
 
-                seen_urls.add(url)
+                seen_urls.add(normalized_url)
 
-                title = entry.get("title", "Untitled").strip()
+                title = entry.get("title", "Untitled")
+                title = title.strip() if isinstance(title, str) else ""
+                if not title:
+                    continue
                 summary = re.sub(
-                    r"<[^>]+>", " ", entry.get("summary", "")
+                    r"<[^>]+>", " ", entry.get("summary", "") if isinstance(entry.get("summary", ""), str) else ""
                 )
                 summary = " ".join(summary.split())[:500]
 
@@ -104,7 +170,7 @@ def collect_news():
                     keyword in text for keyword in THREAT_KEYWORDS
                 )
 
-                articles.append({
+                article = {
                     "title": title,
                     "source": feed_info["name"],
                     "url": url,
@@ -119,7 +185,10 @@ def collect_news():
                     ),
                     "summary": summary,
                     "verification": "SOURCE_PUBLISHED",
-                })
+                }
+                if not valid_article(article):
+                    continue
+                articles.append(article)
 
                 collected += 1
 
@@ -138,6 +207,10 @@ def collect_news():
                 "error": str(error),
             })
 
+    successful_feeds = sum(item["status"] == "SUCCESS" for item in feed_status)
+    if successful_feeds == 0:
+        raise RuntimeError("All RSS feeds failed; previous report preserved.")
+
     articles.sort(
         key=lambda item: item["published"] or "",
         reverse=True,
@@ -155,16 +228,17 @@ def collect_news():
             item["region"] == "GLOBAL" for item in articles
         ),
         "feed_status": feed_status,
+        "collection_status": "PARTIAL" if successful_feeds < len(FEEDS) else "SUCCESS",
         "articles": articles,
     }
 
-    with OUTPUT_FILE.open("w", encoding="utf-8") as file:
-        json.dump(report, file, indent=4, ensure_ascii=False)
+    publish_report(report)
 
     print(f"\nCollection complete: {len(articles)} articles")
     print(f"India-related: {report['india_related']}")
     print(f"Global: {report['global_articles']}")
     print(f"Report saved: {OUTPUT_FILE}")
+    return report
 
 
 if __name__ == "__main__":

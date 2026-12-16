@@ -1,4 +1,3 @@
-
 import json
 from pathlib import Path
 from datetime import datetime, timezone
@@ -8,9 +7,6 @@ from security.version_checker import is_version_affected
 
 REPORT_DIR = Path("reports")
 
-# Explicit source-package -> NVD CPE vendor/product mappings.
-# These are identity mappings, not vulnerability confirmations.
-# Add mappings only after reviewing their provenance.
 CPE_PRODUCT_MAPPINGS = {
     "openssl": {("openssl", "openssl")},
     "samba": {("samba", "samba")},
@@ -23,7 +19,6 @@ CPE_PRODUCT_MAPPINGS = {
     "freetype": {("freetype", "freetype")},
     "brotli": {
         ("google", "brotli"),
-        ("andybalholm", "brotli"),
     },
     "starlette": {("encode", "starlette")},
     "unrar-nonfree": {("rarlab", "unrar")},
@@ -31,8 +26,6 @@ CPE_PRODUCT_MAPPINGS = {
     "openssh": {("openbsd", "openssh")},
 }
 
-# Deliberately separate from exact mappings.
-# These relationships are investigative hints only.
 RELATED_PRODUCT_CANDIDATES = {
     "chromium": {("google", "chrome")},
 }
@@ -76,6 +69,33 @@ def parse_cpe(criteria):
     }
 
 
+def normalize_cpe_version_fields(cpe):
+    """
+    Convert NVD camelCase version fields to the snake_case
+    field names expected by security.version_checker.
+    """
+    return {
+        "vulnerable": cpe.get("vulnerable"),
+        "version": cpe.get("version"),
+        "version_start_including": cpe.get(
+            "versionStartIncluding",
+            cpe.get("version_start_including")
+        ),
+        "version_start_excluding": cpe.get(
+            "versionStartExcluding",
+            cpe.get("version_start_excluding")
+        ),
+        "version_end_including": cpe.get(
+            "versionEndIncluding",
+            cpe.get("version_end_including")
+        ),
+        "version_end_excluding": cpe.get(
+            "versionEndExcluding",
+            cpe.get("version_end_excluding")
+        )
+    }
+
+
 def combine_results(values, operator="OR"):
     """Combine TRUE, FALSE and UNKNOWN using three-valued logic."""
     if not values:
@@ -90,10 +110,13 @@ def combine_results(values, operator="OR"):
             return True
         return None
 
-    if True in values:
-        return True
-    if all(value is False for value in values):
-        return False
+    if operator == "OR":
+        if True in values:
+            return True
+        if all(value is False for value in values):
+            return False
+        return None
+
     return None
 
 
@@ -104,27 +127,20 @@ def invert_result(value):
 
 
 def identify_product(candidate, cpe_info):
-    """
-    Classify CPE identity using explicit source-package mappings.
-
-    Binary package names are not treated as proof of product identity.
-    """
+    """Identify products using explicit source-package mappings."""
     source_name = normalize(candidate.get("source_package"))
+
     vendor_product = (
         cpe_info["vendor"],
         cpe_info["product"]
     )
 
-    exact_products = CPE_PRODUCT_MAPPINGS.get(source_name, set())
-
-    if vendor_product in exact_products:
+    if vendor_product in CPE_PRODUCT_MAPPINGS.get(source_name, set()):
         return "EXACT_CPE_PRODUCT_MATCH"
 
-    related_products = RELATED_PRODUCT_CANDIDATES.get(
+    if vendor_product in RELATED_PRODUCT_CANDIDATES.get(
         source_name, set()
-    )
-
-    if vendor_product in related_products:
+    ):
         return "RELATED_PRODUCT_UNVERIFIED"
 
     return "NO_PRODUCT_MATCH"
@@ -132,22 +148,39 @@ def identify_product(candidate, cpe_info):
 
 def evaluate_cpe_match(cpe, candidate, evidence):
     """
-    Evaluate an application CPE after checking product identity.
+    Evaluate one NVD CPE match.
 
-    Operating-system and hardware CPEs are not evaluated as
-    installed application products.
+    Only exact application-product mappings are version evaluated.
+    Environmental CPEs remain unresolved unless a separate evaluator
+    is implemented for their platform conditions.
     """
+    if not isinstance(cpe, dict):
+        return None
+
     criteria = cpe.get("criteria", "")
     cpe_info = parse_cpe(criteria)
 
     if not cpe_info:
+        evidence["unresolved_conditions"].append({
+            "criteria": criteria,
+            "reason": "INVALID_OR_UNSUPPORTED_CPE"
+        })
         return None
 
     if cpe_info["part"] != "a":
+        evidence["environmental_conditions_unverified"] = True
+        evidence["unresolved_conditions"].append({
+            "criteria": criteria,
+            "reason": "NON_APPLICATION_CPE"
+        })
         return None
 
     if cpe.get("vulnerable") is False:
         evidence["environmental_conditions_unverified"] = True
+        evidence["unresolved_conditions"].append({
+            "criteria": criteria,
+            "reason": "NON_VULNERABLE_ENVIRONMENTAL_CPE"
+        })
         return None
 
     identity = identify_product(candidate, cpe_info)
@@ -166,10 +199,12 @@ def evaluate_cpe_match(cpe, candidate, evidence):
 
     evidence["identity_match"] = True
 
+    normalized_cpe = normalize_cpe_version_fields(cpe)
+
     try:
         version_result = is_version_affected(
             candidate.get("installed_version", ""),
-            cpe
+            normalized_cpe
         )
     except (ValueError, RuntimeError) as error:
         evidence["version_errors"].append(str(error))
@@ -209,8 +244,13 @@ def evaluate_node(node, candidate, evidence):
 
 
 def evaluate_configurations(configurations, candidate, evidence):
-    """Evaluate alternative NVD configuration entries."""
-    if not configurations:
+    """
+    Evaluate NVD configurations.
+
+    Each configuration's own operator is respected. Multiple
+    configurations are treated as alternatives (OR).
+    """
+    if not isinstance(configurations, list) or not configurations:
         return None
 
     configuration_results = []
@@ -228,7 +268,10 @@ def evaluate_configurations(configurations, candidate, evidence):
         ]
 
         configuration_results.append(
-            combine_results(node_results, "AND")
+            combine_results(
+                node_results,
+                configuration.get("operator", "AND")
+            )
         )
 
     return combine_results(configuration_results, "OR")
@@ -346,7 +389,10 @@ def assess_candidate(
         "investigation_priority": "HIGH",
         "product_identity": "UNVERIFIED",
         "nvd_version_assessment": "UNKNOWN",
+        "application_version_assessment": "UNKNOWN",
         "configuration_assessment": "UNKNOWN",
+        "overall_assessment": "UNKNOWN",
+        "environmental_conditions_assessment": "NOT_EVALUATED",
         "distribution_patch_status": "UNKNOWN",
         "confirmed_vulnerable": False
     }
@@ -379,7 +425,8 @@ def assess_candidate(
         "cpe_products_seen": [],
         "environmental_conditions_unverified": False,
         "vulnerable_cpe_evaluations": [],
-        "version_errors": []
+        "version_errors": [],
+        "unresolved_conditions": []
     }
 
     configuration_result = evaluate_configurations(
@@ -397,19 +444,35 @@ def assess_candidate(
     elif identities:
         result["product_identity"] = "NO_PRODUCT_MATCH"
 
-    if configuration_result is True:
-        result["configuration_assessment"] = "MATCH"
-    elif configuration_result is False:
-        result["configuration_assessment"] = "NO_MATCH"
-    else:
-        result["configuration_assessment"] = "UNKNOWN"
-
     evaluations = evidence["vulnerable_cpe_evaluations"]
 
     if any(value is True for value in evaluations):
         result["nvd_version_assessment"] = "VERSION_RANGE_MATCH"
+        result["application_version_assessment"] = "MATCH"
     elif evaluations and all(value is False for value in evaluations):
         result["nvd_version_assessment"] = "OUTSIDE_LISTED_RANGES"
+        result["application_version_assessment"] = "NO_MATCH"
+
+    if configuration_result is True:
+        result["configuration_assessment"] = "MATCH"
+    elif configuration_result is False:
+        result["configuration_assessment"] = "NO_MATCH"
+
+    if (
+        result["application_version_assessment"] == "MATCH"
+        and result["configuration_assessment"] == "MATCH"
+    ):
+        result["overall_assessment"] = "MATCH"
+    elif (
+        result["application_version_assessment"] == "MATCH"
+        and result["configuration_assessment"] == "UNKNOWN"
+    ):
+        result["overall_assessment"] = "PARTIAL_MATCH"
+    elif result["configuration_assessment"] == "NO_MATCH":
+        result["overall_assessment"] = "NO_MATCH"
+
+    if evidence["environmental_conditions_unverified"]:
+        result["environmental_conditions_assessment"] = "UNVERIFIED"
 
     if evidence["version_errors"]:
         result["version_evaluation_errors"] = evidence["version_errors"]
@@ -417,8 +480,8 @@ def assess_candidate(
     if evidence["cpe_products_seen"]:
         result["cpe_product_evidence"] = evidence["cpe_products_seen"]
 
-    if evidence["environmental_conditions_unverified"]:
-        result["environmental_conditions_assessment"] = "UNVERIFIED"
+    if evidence["unresolved_conditions"]:
+        result["unresolved_conditions"] = evidence["unresolved_conditions"]
 
     reason_parts = []
 
@@ -436,19 +499,43 @@ def assess_candidate(
             "No exact source-package-to-CPE product mapping was found."
         )
 
-    if configuration_result is True:
+    if result["application_version_assessment"] == "MATCH":
         reason_parts.append(
-            "NVD configuration conditions evaluated as a match. "
-            "This is evidence, not confirmation of Kali vulnerability."
+            "The installed upstream-version estimate matches at least "
+            "one evaluated NVD application version range."
         )
-    elif configuration_result is False:
+    elif result["application_version_assessment"] == "NO_MATCH":
         reason_parts.append(
-            "The evaluated NVD configuration did not match the "
-            "available evidence."
+            "The evaluated application version is outside the listed "
+            "NVD version ranges."
         )
     else:
         reason_parts.append(
-            "NVD configuration could not be fully evaluated."
+            "Application version applicability could not be established."
+        )
+
+    if result["configuration_assessment"] == "MATCH":
+        reason_parts.append(
+            "The complete evaluated NVD configuration matched."
+        )
+    elif result["configuration_assessment"] == "NO_MATCH":
+        reason_parts.append(
+            "The evaluated NVD configuration did not match."
+        )
+    else:
+        reason_parts.append(
+            "The complete NVD configuration could not be evaluated."
+        )
+
+    if result["overall_assessment"] == "PARTIAL_MATCH":
+        reason_parts.append(
+            "Application evidence matched, but one or more configuration "
+            "conditions remain unresolved."
+        )
+
+    if evidence["environmental_conditions_unverified"]:
+        reason_parts.append(
+            "Operating-system or hardware conditions remain unverified."
         )
 
     if package_info.get("update_status") == "UP_TO_DATE_WITH_CANDIDATE":
@@ -483,7 +570,7 @@ def assess_candidate(
 
     result["reason"] = " ".join(reason_parts)
 
-    # Evidence never automatically confirms vulnerability or remediation.
+    # No automatic vulnerability or remediation confirmation.
     result["confirmed_vulnerable"] = False
     result["distribution_patch_status"] = "UNKNOWN"
 
@@ -558,16 +645,22 @@ def main():
             item["configuration_assessment"] == "UNKNOWN"
             for item in assessments
         ),
+        "partial_matches": sum(
+            item["overall_assessment"] == "PARTIAL_MATCH"
+            for item in assessments
+        ),
+        "overall_assessment_counts": {},
         "product_identity_counts": {},
         "changelog_evidence_counts": {},
         "note": (
-            "CPE identity mappings and NVD version assessments are "
-            "investigative evidence, not proof of vulnerability. "
-            "Related products are not treated as exact matches. "
-            "Changelog evidence does not establish that the installed "
-            "Kali package contains a fix. Kali-specific patch verification "
-            "is not yet implemented. No assessment is automatically "
-            "marked confirmed vulnerable."
+            "NVD CPE identity and version comparisons are investigative "
+            "evidence, not proof of vulnerability. Application version "
+            "matches are reported separately from complete configuration "
+            "matches. Environmental conditions may remain unresolved. "
+            "Debian version parsing is heuristic and does not account "
+            "for all distribution backports. Changelog evidence does not "
+            "establish that the installed Kali package contains a fix. "
+            "No assessment is automatically marked confirmed vulnerable."
         ),
         "assessments": assessments
     }
@@ -583,6 +676,11 @@ def main():
             report["changelog_evidence_counts"].get(strength, 0) + 1
         )
 
+        overall = item["overall_assessment"]
+        report["overall_assessment_counts"][overall] = (
+            report["overall_assessment_counts"].get(overall, 0) + 1
+        )
+
     REPORT_DIR.mkdir(exist_ok=True)
     output_path = REPORT_DIR / "risk_report.json"
 
@@ -593,7 +691,12 @@ def main():
     print("Configuration matches:", report["configuration_matches"])
     print("Configuration no matches:", report["configuration_no_matches"])
     print("Configuration unknown:", report["configuration_unknown"])
+    print("Partial matches:", report["partial_matches"])
     print("Confirmed vulnerabilities:", report["confirmed_vulnerabilities"])
+
+    print("\nOverall assessments:")
+    for status, count in sorted(report["overall_assessment_counts"].items()):
+        print(f"{status}: {count}")
 
     print("\nProduct identity:")
     for status, count in sorted(report["product_identity_counts"].items()):
@@ -613,6 +716,7 @@ def main():
             "| Identity:", item["product_identity"],
             "| Version:", item["nvd_version_assessment"],
             "| Configuration:", item["configuration_assessment"],
+            "| Overall:", item["overall_assessment"],
             "| Changelog:", item["changelog_evidence_strength"],
             "| Severity:", item.get("cvss_severity", "UNKNOWN")
         )

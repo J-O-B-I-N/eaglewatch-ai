@@ -2,9 +2,13 @@
 import json
 from pathlib import Path
 from datetime import datetime, timedelta
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import Flask, render_template, jsonify
+from flask import Flask, render_template, jsonify, request
+
+from security.ai_briefing import BriefingError, generate_security_briefing
+from security.assessment_status import is_current_manual_assessment
 
 app = Flask(__name__)
 
@@ -14,6 +18,39 @@ IST = ZoneInfo("Asia/Kolkata")
 
 SYSTEM_MAX_AGE = timedelta(minutes=10)
 INTELLIGENCE_MAX_AGE = timedelta(hours=26)
+NEWS_MAX_AGE = timedelta(hours=24)
+
+
+def safe_http_url(value):
+    """Return an absolute HTTP(S) URL, or None if it is unsafe or malformed."""
+    if not isinstance(value, str) or not value or value != value.strip():
+        return None
+
+    if any(
+        char.isspace()
+        or ord(char) < 0x20
+        or ord(char) == 0x7f
+        or char == "\\"
+        for char in value
+    ):
+        return None
+
+    try:
+        parsed = urlsplit(value)
+
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.netloc
+            or not parsed.hostname
+        ):
+            return None
+
+        # Accessing .port also validates any supplied port.
+        _ = parsed.port
+    except ValueError:
+        return None
+
+    return value
 
 
 def load_json(filename, default=None):
@@ -41,7 +78,6 @@ def get_records(data, key):
 def parse_timestamp(timestamp):
     if not isinstance(timestamp, str) or not timestamp.strip():
         return None
-
     try:
         dt = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
 
@@ -52,6 +88,39 @@ def parse_timestamp(timestamp):
 
     except (ValueError, TypeError, AttributeError):
         return None
+
+
+def parse_news_report_timestamp(report, list_field, count_field, record_fields):
+    """Accept only timestamped report objects with a consistent record list."""
+    if not isinstance(report, dict):
+        return None
+    records = report.get(list_field)
+    count = report.get(count_field)
+    if (
+        not isinstance(records, list)
+        or not isinstance(count, int)
+        or isinstance(count, bool)
+        or count != len(records)
+        or not all(
+            isinstance(record, dict)
+            and all(
+                isinstance(record.get(field), str) and bool(record[field].strip())
+                for field in record_fields
+            )
+            for record in records
+        )
+    ):
+        return None
+    value = report.get("collected_at")
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(IST)
 
 
 def format_ist(timestamp):
@@ -182,17 +251,64 @@ def get_dashboard_data():
     attack = load_json("attack_report.json")
     inventory = load_json("software_inventory.json")
     risk = load_json("risk_report.json")
+    manual_assessment = load_json("manual_assessment_status.json")
     system = load_json("system_report.json")
     update = load_json("intelligence_update_status.json")
 
     news_report = load_json("combined_cyber_news_report.json")
     news_articles = get_records(news_report, "articles")
+    news_collection_time = parse_news_report_timestamp(
+        news_report, "articles", "total_articles", ("title", "source", "url")
+    )
+    rss_report = load_json("cyber_news_report.json")
+    certin_report = load_json("certin_report.json")
+    source_times = (
+        parse_news_report_timestamp(
+            rss_report, "articles", "total_articles", ("title", "source", "url")
+        ),
+        parse_news_report_timestamp(
+            certin_report, "advisories", "total_advisories", ("id", "title", "url")
+        ),
+        news_collection_time,
+    )
+    news_update = update.get("news", {})
+    if not isinstance(news_update, dict):
+        news_update = {}
+    news_now = datetime.now(IST)
+    source_ages = [news_now - timestamp for timestamp in source_times if timestamp is not None]
+    sources_fresh = (
+        all(timestamp is not None for timestamp in source_times)
+        and all(timedelta(0) <= age <= NEWS_MAX_AGE for age in source_ages)
+    )
+    status_value = news_update.get("status")
+    feed_states = rss_report.get("feed_status", []) if isinstance(rss_report, dict) else []
+    rss_partial = (
+        isinstance(rss_report, dict)
+        and (
+            rss_report.get("collection_status") == "PARTIAL"
+            or (
+                isinstance(feed_states, list)
+                and any(
+                    isinstance(feed, dict) and feed.get("status") == "FAILED"
+                    for feed in feed_states
+                )
+            )
+        )
+    )
+    if status_value in {"FAILED", "UPDATE_FAILED"}:
+        news_status = "UPDATE FAILED"
+    elif not sources_fresh:
+        news_status = "STALE"
+    elif status_value == "PARTIAL" or rss_partial:
+        news_status = "PARTIAL"
+    else:
+        news_status = "CURRENT"
 
     nvd_records = get_records(nvd, "vulnerabilities")
     kev_records = get_records(kev, "vulnerabilities")
     attack_records = get_records(attack, "techniques")
 
-    software_records = get_records(inventory, "packages")
+    software_records = get_records(inventory, "software")
 
     software_total = (
         inventory.get("total_packages", len(software_records))
@@ -229,7 +345,8 @@ def get_dashboard_data():
 
     confirmed = sum(
         1 for item in assessments
-        if isinstance(item, dict) and item.get("confirmed") is True
+        if isinstance(item, dict)
+        and item.get("confirmed_vulnerable") is True
     )
 
     collectors = update.get("collectors", {})
@@ -250,6 +367,47 @@ def get_dashboard_data():
     if not isinstance(pipeline_results, list):
         pipeline_results = []
 
+    risk_stage = next(
+        (
+            item for item in pipeline_results
+            if isinstance(item, dict)
+            and item.get("module") == "security.risk_engine"
+        ),
+        None,
+    )
+
+    update_time = parse_timestamp(update.get("timestamp_utc"))
+    report_time = (
+        parse_timestamp(risk.get("generated_at"))
+        if isinstance(risk, dict)
+        else None
+    )
+    freshness_time = report_time or update_time
+    now = datetime.now(IST)
+
+    def timestamp_is_fresh(timestamp):
+        if timestamp is None:
+            return False
+        age = now - timestamp
+        return timedelta(0) <= age <= INTELLIGENCE_MAX_AGE
+
+    manual_current = is_current_manual_assessment(
+        manual_assessment, risk, now, INTELLIGENCE_MAX_AGE
+    )
+
+    risk_stale = (
+        update.get("overall_status") != "SUCCESS"
+        or risk_stage is None
+        or risk_stage.get("status") != "SUCCESS"
+        or not timestamp_is_fresh(update_time)
+        or not timestamp_is_fresh(freshness_time)
+        or (
+            report_time is not None
+            and update_time is not None
+            and report_time > update_time
+        )
+    ) and not manual_current
+
     # Sort news by actual publication date, newest first.
     news_articles = sorted(
         news_articles,
@@ -266,6 +424,7 @@ def get_dashboard_data():
 
         latest_news.append({
             **article,
+            "url": safe_http_url(article.get("url")),
             "display_date": format_news_date(article.get("published"))
         })
 
@@ -297,6 +456,7 @@ def get_dashboard_data():
 
         "risk_total": len(assessments),
         "confirmed": confirmed,
+        "risk_stale": risk_stale,
         "alerts": alerts,
 
         "network_endpoints": network_endpoints,
@@ -325,6 +485,8 @@ def get_dashboard_data():
 
         "news_articles": latest_news,
         "news_total": len(news_articles),
+        "news_collection_time": format_ist(news_collection_time.isoformat()) if news_collection_time else "N/A",
+        "news_status": news_status,
         "india_advisories": india_advisories,
         "global_news": global_news
     }
@@ -342,6 +504,47 @@ def dashboard():
 def dashboard_api():
     response = jsonify(get_dashboard_data())
     response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.route("/api/security-briefing", methods=["POST"])
+def security_briefing_api():
+    if not request.is_json:
+        return jsonify({"error": "Send an empty JSON request to generate a briefing."}), 415
+
+    request_body = request.get_json(silent=True)
+    if not isinstance(request_body, dict) or request_body:
+        return jsonify({"error": "The briefing endpoint does not accept report data."}), 400
+
+    origin = request.headers.get("Origin")
+    if origin:
+        origin_parts = urlsplit(origin)
+        app_origin = urlsplit(request.host_url)
+        if (
+            origin_parts.scheme.lower() != app_origin.scheme.lower()
+            or origin_parts.netloc.lower() != app_origin.netloc.lower()
+        ):
+            return jsonify({"error": "Cross-origin briefing requests are not allowed."}), 403
+
+    try:
+        briefing = generate_security_briefing(REPORT_DIR)
+    except BriefingError as error:
+        status_code = {
+            "not_configured": 503,
+            "quota": 429,
+            "timeout": 504,
+            "unavailable": 503,
+            "invalid_response": 502,
+            "api_error": 502,
+        }.get(error.code, 502)
+        return jsonify({
+            "error": error.public_message,
+            "error_code": error.code,
+        }), status_code
+
+    response = jsonify(briefing)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 

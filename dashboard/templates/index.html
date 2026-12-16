@@ -290,6 +290,35 @@
             margin-top: 16px;
         }
 
+        .briefing-panel { margin-top: 16px; }
+        .briefing-controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 14px 0;
+        }
+        .briefing-button {
+            border: 1px solid #278aa3;
+            border-radius: 8px;
+            padding: 10px 14px;
+            background: #123449;
+            color: var(--cyan);
+            font: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .briefing-button:hover { background: #17445a; }
+        .briefing-button:disabled { opacity: .55; cursor: wait; }
+        .briefing-output { line-height: 1.6; font-size: 12px; }
+        .briefing-output h3 { margin: 16px 0 6px; font-size: 12px; color: var(--cyan); }
+        .briefing-output p { margin: 6px 0; white-space: pre-wrap; }
+        .briefing-output ul { margin: 6px 0; padding-left: 22px; }
+        .briefing-output li { margin: 5px 0; }
+        .briefing-data-status { color: var(--muted); font-size: 11px; line-height: 1.6; }
+        .briefing-error { color: var(--red); font-size: 12px; }
+
         .status-row {
             display: flex;
             justify-content: space-between;
@@ -373,6 +402,9 @@
         <div class="panel-heading">
             <h2>◈ VULNERABILITY INVESTIGATION</h2>
             <span class="panel-count">{{ data.risk_total }} ASSESSMENTS</span>
+            <span class="panel-count" id="riskFreshness">
+                {% if data.risk_stale %}STALE RESULTS{% else %}CURRENT RESULTS{% endif %}
+            </span>
         </div>
 
         <div class="scroll-area">
@@ -407,6 +439,7 @@
         <div class="panel-heading">
             <h2>◈ LIVE CYBER THREAT INTELLIGENCE</h2>
             <span class="panel-count" id="newsCount">{{ data.news_total }} RECORDS</span>
+            <span class="panel-count" id="newsFreshness">NEWS {{ data.news_status }} · COLLECTED {{ data.news_collection_time }}</span>
         </div>
 
         <div class="news-tools">
@@ -519,6 +552,38 @@
         </div>
     </section>
 
+</section>
+
+<section class="panel briefing-panel" aria-labelledby="briefingHeading">
+    <div class="panel-heading">
+        <h2 id="briefingHeading">◈ AI SECURITY BRIEFING</h2>
+        <span class="panel-count" id="briefingTimestamp">Not generated</span>
+    </div>
+    <p class="muted">
+        Plain-English explanation of available local monitoring data. The risk engine remains the source of vulnerability classifications.
+    </p>
+    <div class="briefing-controls">
+        <button class="briefing-button" id="generateBriefing" type="button">
+            Generate Briefing
+        </button>
+        <span id="briefingLoading" class="muted" role="status" hidden>
+            Preparing a privacy-filtered briefing…
+        </span>
+    </div>
+    <p id="briefingError" class="briefing-error" role="alert" hidden></p>
+    <div id="briefingOutput" class="briefing-output" hidden>
+        <p id="briefingClassification" class="briefing-data-status"></p>
+        <p id="briefingDataStatus" class="briefing-data-status"></p>
+        <h3>Security summary</h3>
+        <p id="briefingSummary"></p>
+        <h3>Top observations</h3>
+        <ul id="briefingObservations"></ul>
+        <h3>Recommended next steps</h3>
+        <ul id="briefingNextSteps"></ul>
+    </div>
+    <p class="muted">
+        AI-generated explanations can be incomplete. They do not confirm vulnerabilities, change risk scores, or guarantee that the system is protected.
+    </p>
 </section>
 
 <footer>
@@ -646,6 +711,86 @@
         badge.title = message || "Dashboard status unavailable";
     }
 
+    function fillTextList(elementId, values) {
+        const list = document.getElementById(elementId);
+        if (!list) return;
+        list.replaceChildren();
+        (Array.isArray(values) ? values : []).forEach(value => {
+            const item = document.createElement("li");
+            item.textContent = String(value ?? "");
+            list.appendChild(item);
+        });
+    }
+
+    async function generateSecurityBriefing() {
+        const button = document.getElementById("generateBriefing");
+        const loading = document.getElementById("briefingLoading");
+        const errorBox = document.getElementById("briefingError");
+        const output = document.getElementById("briefingOutput");
+        if (!button || !loading || !errorBox || !output) return;
+
+        button.disabled = true;
+        loading.hidden = false;
+        errorBox.hidden = true;
+        output.hidden = true;
+
+        try {
+            const response = await fetch("/api/security-briefing", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: "{}",
+                cache: "no-store"
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(data.error || "Briefing generation failed. Please try again.");
+            }
+
+            const classifications = data.engine_classifications || {};
+            const classificationText = classifications.confirmed_vulnerabilities === null
+                ? "Risk-engine classifications are unavailable because the risk report is missing or stale."
+                : `Risk engine: ${classifications.confirmed_vulnerabilities} confirmed; ` +
+                  `${classifications.unverified_candidates} unverified candidate(s); ` +
+                  `${classifications.unknown_assessments} unknown assessment(s).`;
+            document.getElementById("briefingClassification").textContent = classificationText;
+
+            const statusLabels = {
+                CURRENT: "current",
+                STALE: "stale; excluded from current findings",
+                MISSING: "missing",
+                INVALID: "invalid; unavailable"
+            };
+            const dataStatus = data.data_status || {};
+            document.getElementById("briefingDataStatus").textContent =
+                `Data status — system monitoring: ${statusLabels[dataStatus.system_monitoring] || "unavailable"}; ` +
+                `software inventory: ${statusLabels[dataStatus.software_inventory] || "unavailable"}; ` +
+                `vulnerability assessments: ${statusLabels[dataStatus.vulnerability_assessments] || "unavailable"}.`;
+
+            document.getElementById("briefingSummary").textContent = String(data.summary || "");
+            fillTextList("briefingObservations", data.top_observations);
+            fillTextList("briefingNextSteps", data.recommended_next_steps);
+            const generatedAt = new Date(data.generated_at);
+            document.getElementById("briefingTimestamp").textContent =
+                Number.isNaN(generatedAt.getTime())
+                    ? "Generated just now"
+                    : `Generated ${generatedAt.toLocaleString()}`;
+            output.hidden = false;
+        } catch (error) {
+            errorBox.textContent = error.message || "Briefing generation failed. The dashboard remains available.";
+            errorBox.hidden = false;
+        } finally {
+            button.disabled = false;
+            loading.hidden = true;
+        }
+    }
+
+    if (typeof document !== "undefined") {
+        document.getElementById("generateBriefing")?.addEventListener(
+            "click",
+            generateSecurityBriefing
+        );
+    }
+
     async function refreshDashboard() {
         try {
             const response = await fetch("/api/dashboard", { cache: "no-store" });
@@ -653,6 +798,17 @@
             const data = await response.json();
 
             updateSystemStatus(data.service_status, data.service_message);
+
+            const riskFreshness = document.getElementById("riskFreshness");
+            if (riskFreshness) {
+                riskFreshness.textContent = data.risk_stale
+                    ? "STALE RESULTS"
+                    : "CURRENT RESULTS";
+            }
+            const newsFreshness = document.getElementById("newsFreshness");
+            if (newsFreshness) {
+                newsFreshness.textContent = `NEWS ${data.news_status} · COLLECTED ${data.news_collection_time}`;
+            }
 
             const metrics = document.querySelectorAll(".metric-value");
             const metricValues = [

@@ -76,6 +76,13 @@ PIPELINE = [
     },
 ]
 
+# News refresh is optional and is recorded separately from required intelligence.
+NEWS_STAGES = [
+    {"name": "RSS Cyber News", "module": "intelligence.news_collector", "report": "cyber_news_report.json"},
+    {"name": "CERT-In Advisories", "module": "intelligence.certin_collector", "report": "certin_report.json"},
+    {"name": "Combined Cyber News", "module": "intelligence.combined_news", "report": "combined_cyber_news_report.json"},
+]
+
 
 REPORT_SCHEMAS = {
     "intelligence.nvd_collector": {
@@ -149,6 +156,24 @@ REPORT_SCHEMAS = {
         ),
         "timestamps": ("generated_at",),
         "length_matches": {"total_assessments": "assessments"},
+    },
+    "intelligence.news_collector": {
+        "lists": ("articles", "feed_status"),
+        "integers": ("total_articles",),
+        "timestamps": ("collected_at",),
+        "length_matches": {"total_articles": "articles"},
+    },
+    "intelligence.combined_news": {
+        "lists": ("articles",),
+        "integers": ("total_articles", "global_rss_articles", "india_official_advisories"),
+        "timestamps": ("collected_at",),
+        "length_matches": {"total_articles": "articles"},
+    },
+    "intelligence.certin_collector": {
+        "lists": ("advisories",),
+        "integers": ("total_advisories",),
+        "timestamps": ("collected_at",),
+        "length_matches": {"total_advisories": "advisories"},
     },
 }
 
@@ -511,7 +536,27 @@ def run_pipeline():
     return results
 
 
-def save_status(collector_results, pipeline_results):
+def run_news_update():
+    """Attempt optional news stages without affecting required update results."""
+    results = []
+    for stage in NEWS_STAGES:
+        result = run_module(stage)
+        if result["status"] == "SUCCESS" and stage["module"] == "intelligence.news_collector":
+            try:
+                with (REPORTS_DIR / stage["report"]).open(encoding="utf-8") as file:
+                    rss_report = json.load(file)
+                if rss_report.get("collection_status") == "PARTIAL":
+                    result["status"] = "PARTIAL"
+                    result["message"] = "RSS refresh succeeded with one or more failed feeds."
+            except (OSError, json.JSONDecodeError, AttributeError):
+                pass
+        results.append(result)
+        if result["status"] == "FAILED":
+            break
+    return results
+
+
+def save_status(collector_results, pipeline_results, news_results=None):
     """Save an overall update summary."""
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -550,6 +595,14 @@ def save_status(collector_results, pipeline_results):
             "successful": pipeline_success,
             "total": len(PIPELINE),
             "results": pipeline_results,
+        },
+        "news": {
+            "status": "FAILED" if any(item["status"] == "FAILED" for item in (news_results or []))
+                else "PARTIAL" if any(item["status"] == "PARTIAL" for item in (news_results or []))
+                else "SUCCESS" if len(news_results or []) == len(NEWS_STAGES) else "FAILED",
+            "successful": sum(item["status"] == "SUCCESS" for item in (news_results or [])),
+            "total": len(NEWS_STAGES),
+            "results": news_results or [],
         },
     }
 
@@ -601,7 +654,8 @@ def update_all():
             for stage in PIPELINE
         ]
 
-    summary = save_status(collector_results, pipeline_results)
+    news_results = run_news_update()
+    summary = save_status(collector_results, pipeline_results, news_results)
 
     print("\n" + "=" * 60)
     print("UPDATE SUMMARY")
@@ -625,5 +679,11 @@ def update_all():
     return summary
 
 
+def main():
+    """Run the update and return a process status matching its final result."""
+    summary = update_all()
+    return 0 if summary.get("overall_status") == "SUCCESS" else 1
+
+
 if __name__ == "__main__":
-    update_all()
+    raise SystemExit(main())

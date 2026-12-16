@@ -13,6 +13,7 @@ from dashboard.app import app as dashboard_app
 from dashboard.app import get_dashboard_data
 from intelligence import auto_update
 from security import risk_engine
+from security import manual_assessment_status
 
 
 def writer_shaped_report_for(stage):
@@ -610,16 +611,45 @@ class AutoUpdatePipelineTests(unittest.TestCase):
         self.assertEqual(output["assessments"], [])
 
 
+class AutoUpdateCommandExitTests(unittest.TestCase):
+    def test_main_returns_zero_for_successful_update(self):
+        with patch.object(
+            auto_update,
+            "update_all",
+            return_value={"overall_status": "SUCCESS"},
+        ):
+            self.assertEqual(auto_update.main(), 0)
+
+    def test_main_returns_nonzero_for_failed_update_statuses(self):
+        for status in (
+            "INTELLIGENCE_UPDATE_FAILED",
+            "ASSESSMENT_PIPELINE_FAILED",
+            "UNKNOWN",
+        ):
+            with self.subTest(status=status), patch.object(
+                auto_update,
+                "update_all",
+                return_value={"overall_status": status},
+            ):
+                self.assertNotEqual(auto_update.main(), 0)
+
+    def test_main_returns_nonzero_when_final_status_is_missing(self):
+        with patch.object(auto_update, "update_all", return_value={}):
+            self.assertNotEqual(auto_update.main(), 0)
+
+
 class DashboardRiskFreshnessTests(unittest.TestCase):
     @staticmethod
     def reports_for(risk_report, update_status):
         return {
             "risk_report.json": risk_report,
             "intelligence_update_status.json": update_status,
+            "manual_assessment_status.json": {},
         }
 
-    def get_data(self, risk_report, update_status):
+    def get_data(self, risk_report, update_status, manual_status=None):
         reports = self.reports_for(risk_report, update_status)
+        reports["manual_assessment_status.json"] = manual_status or {}
         with patch(
             "dashboard.app.load_json",
             side_effect=lambda filename, default=None: reports.get(filename, {}),
@@ -644,6 +674,18 @@ class DashboardRiskFreshnessTests(unittest.TestCase):
             },
         }
 
+    @staticmethod
+    def successful_manual_assessment(timestamp, risk_timestamp=None):
+        return {
+            "assessment_type": "MANUAL_ASSESSMENT",
+            "status": "SUCCESS",
+            "timestamp_utc": timestamp,
+            "risk_report_generated_at": risk_timestamp or timestamp,
+            "total_assessments": 0,
+            "confirmed_vulnerabilities": 0,
+            "validated_modules": [stage["module"] for stage in auto_update.PIPELINE],
+        }
+
     def test_dashboard_marks_failed_or_skipped_risk_stage_stale(self):
         now = datetime.now(timezone.utc)
         for stage_status in ("FAILED", "SKIPPED"):
@@ -664,11 +706,110 @@ class DashboardRiskFreshnessTests(unittest.TestCase):
     def test_dashboard_accepts_current_report_with_successful_stage(self):
         now = datetime.now(timezone.utc)
         timestamp = now.isoformat()
-        risk = {"generated_at": timestamp, "assessments": []}
+        risk = {
+            "generated_at": timestamp,
+            "assessments": [],
+            "total_assessments": 0,
+            "confirmed_vulnerabilities": 0,
+        }
 
         data = self.get_data(risk, self.successful_update(timestamp))
 
         self.assertFalse(data["risk_stale"])
+
+    def test_dashboard_accepts_distinct_current_manual_assessment(self):
+        timestamp = datetime.now(timezone.utc).isoformat()
+        risk = {
+            "generated_at": timestamp,
+            "assessments": [],
+            "total_assessments": 0,
+            "confirmed_vulnerabilities": 0,
+        }
+        manual = self.successful_manual_assessment(timestamp)
+
+        data = self.get_data(risk, {}, manual)
+
+        self.assertFalse(data["risk_stale"])
+
+    def test_manual_assessment_rejects_stale_timestamp_and_incomplete_stages(self):
+        now = datetime.now(timezone.utc)
+        old = (now - timedelta(hours=30)).isoformat()
+        current = now.isoformat()
+        risk = {
+            "generated_at": current,
+            "assessments": [],
+            "total_assessments": 0,
+            "confirmed_vulnerabilities": 0,
+        }
+
+        stale_data = self.get_data(
+            risk, {}, self.successful_manual_assessment(old, current)
+        )
+        self.assertTrue(stale_data["risk_stale"])
+
+        incomplete = self.successful_manual_assessment(current)
+        incomplete["validated_modules"].remove("security.evidence_validator")
+        incomplete_data = self.get_data(risk, {}, incomplete)
+        self.assertTrue(incomplete_data["risk_stale"])
+
+    def test_manual_status_writer_validates_artifacts_without_touching_risk_report(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            report_dir = Path(temporary_directory)
+            for stage in auto_update.PIPELINE:
+                (report_dir / stage["report"]).write_text(
+                    json.dumps(writer_shaped_report_for(stage)),
+                    encoding="utf-8",
+                )
+            risk_path = report_dir / "risk_report.json"
+            original_risk = risk_path.read_bytes()
+
+            status = manual_assessment_status.create_manual_assessment_status(
+                report_dir
+            )
+
+            self.assertEqual(risk_path.read_bytes(), original_risk)
+            self.assertEqual(status["assessment_type"], "MANUAL_ASSESSMENT")
+            self.assertEqual(len(status["validated_modules"]), len(auto_update.PIPELINE))
+            self.assertIn("does not indicate", status["note"])
+
+    def test_manual_status_writer_rejects_incomplete_artifacts(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            with self.assertRaisesRegex(ValueError, "Cannot record manual assessment"):
+                manual_assessment_status.create_manual_assessment_status(
+                    Path(temporary_directory)
+                )
+
+    def test_manual_status_writer_rejects_stale_future_and_out_of_order_reports(self):
+        now = datetime.now(timezone.utc)
+        current = now - timedelta(seconds=10)
+        cases = (
+            ("stale", "monitoring.software_inventory", "collected_at", now - timedelta(hours=30), "outside the freshness window"),
+            ("future", "intelligence.cve_enricher", "collected_at", now + timedelta(minutes=5), "is in the future"),
+            ("out of order", "security.evidence_validator", "generated_at", now - timedelta(seconds=5), "later than the risk report"),
+        )
+
+        for label, target_module, timestamp_field, timestamp, expected_error in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary_directory:
+                report_dir = Path(temporary_directory)
+                reports = {}
+                for stage in auto_update.PIPELINE:
+                    data = writer_shaped_report_for(stage)
+                    schema = auto_update.REPORT_SCHEMAS[stage["module"]]
+                    for field in schema.get("timestamps", ()):
+                        data[field] = current.isoformat()
+                    reports[stage["module"]] = data
+
+                reports[target_module][timestamp_field] = timestamp.isoformat()
+                for stage in auto_update.PIPELINE:
+                    (report_dir / stage["report"]).write_text(
+                        json.dumps(reports[stage["module"]]),
+                        encoding="utf-8",
+                    )
+
+                with self.assertRaisesRegex(ValueError, expected_error):
+                    manual_assessment_status.create_manual_assessment_status(
+                        report_dir
+                    )
 
     def test_dashboard_uses_update_timestamp_when_report_timestamp_is_absent(self):
         timestamp = datetime.now(timezone.utc).isoformat()

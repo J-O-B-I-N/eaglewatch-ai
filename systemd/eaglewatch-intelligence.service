@@ -1,0 +1,22 @@
+[Unit]
+Description=EagleWatch AI intelligence update
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=2h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=kali
+Group=kali
+WorkingDirectory=/home/kali/eaglewatch-ai
+RuntimeDirectory=eaglewatch-intelligence
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=restart
+ExecStartPre=/usr/bin/mkdir -p /home/kali/eaglewatch-ai/logs
+TimeoutStartSec=45min
+Restart=on-failure
+RestartSec=5min
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/bin/flock --nonblock --conflict-exit-code=75 /run/eaglewatch-intelligence/update.lock /bin/bash -o pipefail -c '/home/kali/eaglewatch-ai/venv/bin/python -m intelligence.auto_update 2>&1 | /usr/bin/tee -a /home/kali/eaglewatch-ai/logs/intelligence_update.log'
