@@ -317,7 +317,6 @@ def get_dashboard_data():
     manual_assessment = load_json("manual_assessment_status.json")
     system = load_json("system_report.json")
     update = load_json("intelligence_update_status.json")
-    trivy_report = load_json("trivy_evidence.json")
 
     news_report = load_json("combined_cyber_news_report.json")
     news_articles = get_records(news_report, "articles")
@@ -381,52 +380,6 @@ def get_dashboard_data():
     )
 
     assessments = get_records(risk, "assessments")
-
-    scanners = update.get("scanners", {}) if isinstance(update, dict) else {}
-    trivy_status = scanners.get("trivy", {}) if isinstance(scanners, dict) else {}
-    if not isinstance(trivy_status, dict):
-        trivy_status = {}
-    trivy_scan_valid = (
-        isinstance(trivy_report, dict)
-        and trivy_report.get("scan_status") == "SUCCESS"
-    )
-    trivy_report_timestamp = (
-        trivy_report.get("scanned_at") if trivy_scan_valid else None
-    )
-    trivy_evidence_is_current = (
-        trivy_status.get("status") == "SUCCESS"
-        and trivy_status.get("last_successful_scan") == trivy_report_timestamp
-        and bool(trivy_report_timestamp)
-    )
-    trivy_findings = get_records(trivy_report, "findings") if trivy_scan_valid else []
-    trivy_correlated_keys = set()
-    for assessment in assessments:
-        if not isinstance(assessment, dict):
-            continue
-        for evidence in assessment.get("trivy_evidence", []):
-            if isinstance(evidence, dict) and evidence.get("status") == "POTENTIALLY_AFFECTED":
-                trivy_correlated_keys.add((
-                    evidence.get("vulnerability_id"),
-                    evidence.get("package_name"),
-                    evidence.get("installed_version"),
-                ))
-    trivy_findings_count = len(trivy_findings)
-    trivy_risk_evidence = risk.get("trivy_evidence", {}) if isinstance(risk, dict) else {}
-    trivy_risk_counts = (
-        trivy_risk_evidence.get("counts", {})
-        if isinstance(trivy_risk_evidence, dict)
-        else {}
-    )
-    if not isinstance(trivy_risk_counts, dict):
-        trivy_risk_counts = {}
-    trivy_correlated_count = trivy_risk_counts.get(
-        "correlated", min(len(trivy_correlated_keys), trivy_findings_count)
-    )
-    trivy_unmatched_count = trivy_risk_counts.get("unmatched", 0)
-    trivy_conflicting_count = trivy_risk_counts.get("conflicting", 0)
-    trivy_unresolved_count = trivy_risk_counts.get(
-        "unresolved", max(0, trivy_findings_count - trivy_correlated_count)
-    )
 
     network = system.get("network", {})
     process_monitoring = system.get("process_monitoring", {})
@@ -569,25 +522,6 @@ def get_dashboard_data():
 
         "risk_total": len(assessments),
         "confirmed": confirmed,
-        "trivy_status": trivy_status.get("status", "UNKNOWN"),
-        "trivy_version": trivy_status.get("scanner_version") or (
-            trivy_report.get("scanner_version") if trivy_scan_valid else None
-        ),
-        "trivy_last_successful_scan": trivy_status.get("last_successful_scan") or (
-            trivy_report.get("scanned_at") if trivy_scan_valid else None
-        ),
-        "trivy_findings": trivy_findings_count,
-        "trivy_findings_label": (
-            "Findings from current successful scan"
-            if trivy_evidence_is_current
-            else "Historical findings from last successful scan"
-            if trivy_scan_valid
-            else "Findings unavailable"
-        ),
-        "trivy_correlated": trivy_correlated_count,
-        "trivy_unmatched": trivy_unmatched_count,
-        "trivy_conflicting": trivy_conflicting_count,
-        "trivy_unresolved": trivy_unresolved_count,
         "risk_stale": risk_stale,
         "alerts": alerts,
         "alert_details": alert_details,
