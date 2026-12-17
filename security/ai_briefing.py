@@ -25,6 +25,7 @@ SYSTEM_MAX_AGE = timedelta(minutes=10)
 INTELLIGENCE_MAX_AGE = timedelta(hours=26)
 
 ALERT_TYPES = ("HIGH_CPU", "HIGH_MEMORY", "NETWORK_EXPOSURE", "OTHER_ALERT")
+ALERT_SEVERITIES = ("WARNING", "INFO", "UNKNOWN")
 ASSESSMENT_LABELS = ("MATCH", "PARTIAL_MATCH", "NO_MATCH", "UNKNOWN")
 CVSS_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
 
@@ -115,6 +116,13 @@ def _is_wildcard_address(value):
         return False
 
 
+def normalize_alert_severity(value):
+    """Return a known alert severity, or UNKNOWN for missing or odd values."""
+    if isinstance(value, str) and value.strip().upper() in ALERT_SEVERITIES:
+        return value.strip().upper()
+    return "UNKNOWN"
+
+
 def build_sanitized_snapshot(report_dir, now=None):
     """Read reports and return an allowlisted, aggregate-only AI input."""
     now = now or datetime.now(timezone.utc)
@@ -179,6 +187,7 @@ def build_sanitized_snapshot(report_dir, now=None):
         alerts = alerts if isinstance(alerts, list) else []
 
         alert_counts = {name: 0 for name in ALERT_TYPES}
+        alert_severity_counts = {name: 0 for name in ALERT_SEVERITIES}
         for alert in alerts:
             if not isinstance(alert, dict):
                 continue
@@ -186,6 +195,9 @@ def build_sanitized_snapshot(report_dir, now=None):
             if alert_type not in ALERT_TYPES[:-1]:
                 alert_type = "OTHER_ALERT"
             alert_counts[alert_type] += 1
+            alert_severity_counts[
+                normalize_alert_severity(alert.get("severity"))
+            ] += 1
 
         wildcard_bindings = sum(
             1 for port in ports
@@ -198,6 +210,7 @@ def build_sanitized_snapshot(report_dir, now=None):
 
         snapshot["system_monitoring"] = {
             "security_alert_counts": alert_counts,
+            "security_alert_severity_counts": alert_severity_counts,
             "listening_endpoint_count": endpoint_count,
             "wildcard_bound_endpoint_count": wildcard_bindings,
         }
@@ -523,6 +536,9 @@ def generate_security_briefing(report_dir, now=None):
         "When a data_status entry is MISSING, INVALID, or STALE, say the data is "
         "unavailable or stale and do not describe it as zero findings. Explain "
         "that a candidate or version match is not proof of vulnerability. "
+        "Monitoring alerts are separate from vulnerability counts: INFO alerts "
+        "are items to review, not confirmed vulnerabilities, and no alert "
+        "confirms that a service is reachable from outside. "
         "Do not claim the system is fully protected. Return JSON only with exactly "
         "these keys: summary (string), top_observations (array of at most 5 "
         "strings), recommended_next_steps (array of at most 5 strings)."

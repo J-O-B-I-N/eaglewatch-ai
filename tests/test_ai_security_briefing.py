@@ -263,6 +263,48 @@ class SanitizedBriefingSnapshotTests(unittest.TestCase):
         ):
             self.assertNotIn(sensitive_value, serialized)
 
+    def test_alert_severities_are_counted_without_details_or_confirmation(self):
+        def snapshot_with(alerts):
+            with tempfile.TemporaryDirectory() as directory:
+                write_current_reports(directory)
+                path = Path(directory) / "system_report.json"
+                report = json.loads(path.read_text(encoding="utf-8"))
+                report["security_analysis"] = {"alerts": alerts}
+                write_json(directory, "system_report.json", report)
+                return ai_briefing.build_sanitized_snapshot(directory, now=NOW)
+
+        info = {
+            "type": "NETWORK_EXPOSURE", "severity": "INFO",
+            "protocol": "UDP", "port": 16161,
+            "process": "private_udp_process",
+            "message": "private udp message",
+        }
+        snapshot = snapshot_with([
+            info, info,
+            {"type": "HIGH_CPU", "severity": "WARNING"},
+            {"type": "HIGH_CPU"},
+            {"type": "HIGH_CPU", "severity": ["INFO"]},
+            "malformed",
+        ])
+
+        monitoring = snapshot["system_monitoring"]
+        self.assertEqual(
+            monitoring["security_alert_severity_counts"],
+            {"WARNING": 1, "INFO": 2, "UNKNOWN": 2},
+        )
+        self.assertEqual(
+            monitoring["security_alert_counts"]["NETWORK_EXPOSURE"], 2
+        )
+        self.assertEqual(
+            snapshot["vulnerability_assessments"],
+            snapshot_with([])["vulnerability_assessments"],
+        )
+        serialized = json.dumps(snapshot)
+        for private_value in (
+            "16161", "private_udp_process", "private udp message",
+        ):
+            self.assertNotIn(private_value, serialized)
+
     def test_missing_and_stale_reports_are_not_reported_as_zero_findings(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             missing = ai_briefing.build_sanitized_snapshot(
@@ -377,7 +419,12 @@ class GeminiBriefingTests(unittest.TestCase):
             kwargs["json"]["generationConfig"]["thinkingConfig"],
             {"thinkingLevel": "low"},
         )
+        self.assertIn(
+            "INFO alerts are items to review, not confirmed vulnerabilities",
+            json.dumps(kwargs["json"]),
+        )
         sent_text = kwargs["json"]["contents"][0]["parts"][0]["text"]
+        self.assertIn("security_alert_severity_counts", sent_text)
         for sensitive_value in (
             "test-key-value-must-not-leak",
             "private_user_name",

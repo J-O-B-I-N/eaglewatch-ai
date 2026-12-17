@@ -463,6 +463,18 @@
         .tag { border: 1px solid #25516d; border-radius: 999px; padding: 4px 8px; background: #102e43; color: #9ceaff; font-weight: 750; letter-spacing: .035em; }
         .status-row { padding: 13px 0; color: #b5c7db; }
         .status-row strong { color: #e5f0fd; text-align: right; font-variant-numeric: tabular-nums; }
+        .alerts-panel { margin-top: 16px; }
+        .alert-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; max-height: 480px; margin-top: 14px; overflow: auto; scrollbar-width: thin; scrollbar-color: #35527a transparent; }
+        .alert-list .empty { grid-column: 1 / -1; }
+        .alert-card { --severity: #a9bdd2; min-width: 0; padding: 15px; border: 1px solid #254762; border-left: 4px solid var(--severity); border-radius: 11px; background: #091827; overflow-wrap: anywhere; }
+        .alert-card.severity-warning { --severity: var(--yellow); }
+        .alert-card.severity-info { --severity: var(--cyan); }
+        .alert-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+        .severity-badge { flex: 0 0 auto; border: 1px solid var(--severity); border-radius: 999px; padding: 4px 9px; color: var(--severity); font-size: 10px; font-weight: 800; letter-spacing: .06em; }
+        .alert-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; margin: 12px 0; font-size: 12px; }
+        .alert-fields dt { color: var(--muted); }
+        .alert-fields dd { margin: 0; }
+        .alert-message { margin: 0; color: #c2d2e4; font-size: 12px; line-height: 1.55; }
         .trivy-panel { margin-top: 16px; }
         .trivy-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
         .trivy-summary p { margin: 0; padding: 11px; border: 1px solid #213c55; border-radius: 9px; background: #091827; color: var(--muted); font-size: 10px; }
@@ -705,7 +717,7 @@
         </div>
         <div class="status-row">
             <span>Security Alerts</span>
-            <strong>{{ data.alerts }}</strong>
+            <strong>{{ data.alert_summary }}</strong>
         </div>
         <div class="status-row">
             <span>Last System Scan</span>
@@ -739,6 +751,29 @@
 
 </section>
 
+<section class="panel alerts-panel" aria-labelledby="alertsHeading">
+    <div class="panel-heading">
+        <h2 id="alertsHeading">◈ SECURITY ALERTS</h2>
+        <span class="panel-count" id="alertScanTime">LAST SCAN {{ data.scan_time }}</span>
+    </div>
+    <p class="muted assessment-note">Listening or bound does not mean reachable from outside: external accessibility has not been confirmed. Alerts are items to review, not confirmed vulnerabilities.</p>
+    <div class="alert-list" id="alertList">
+        {% for alert in data.alert_details %}
+        <article class="alert-card severity-{{ alert.severity | lower }}">
+            <div class="alert-card-head"><strong>{{ alert.type }}</strong><span class="severity-badge">{{ alert.severity }}</span></div>
+            <dl class="alert-fields">
+                <dt>Protocol</dt><dd>{{ alert.protocol }}</dd>
+                <dt>Port</dt><dd>{{ alert.port }}</dd>
+                <dt>Process</dt><dd>{{ alert.process }}</dd>
+            </dl>
+            <p class="alert-message">{{ alert.message }}</p>
+        </article>
+        {% else %}
+        <div class="empty">{% if data.alerts_available and not data.alerts %}No alerts in the latest scan.{% else %}Alert details are unavailable.{% endif %}</div>
+        {% endfor %}
+    </div>
+</section>
+
 <section class="panel trivy-panel" aria-labelledby="trivyHeading">
     <div class="panel-heading">
         <div><span class="eyebrow">OPTIONAL · FUTURE ENHANCEMENT</span><h2 id="trivyHeading">◈ TRIVY SUPPORTING EVIDENCE</h2></div>
@@ -766,6 +801,31 @@
         return String(value ?? "").replace(/[&<>"']/g, char => ({
             "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
         })[char]);
+    }
+
+    function renderAlerts(data) {
+        const list = document.getElementById("alertList");
+        if (!list) return;
+
+        const previousScroll = list.scrollTop;
+        const emptyText = data.alerts_available && !data.alerts
+            ? "No alerts in the latest scan."
+            : "Alert details are unavailable.";
+
+        list.innerHTML = (data.alert_details || []).map(alert => `
+            <article class="alert-card severity-${escapeHTML(alert.severity).toLowerCase()}">
+                <div class="alert-card-head"><strong>${escapeHTML(alert.type)}</strong><span class="severity-badge">${escapeHTML(alert.severity)}</span></div>
+                <dl class="alert-fields">
+                    <dt>Protocol</dt><dd>${escapeHTML(alert.protocol)}</dd>
+                    <dt>Port</dt><dd>${escapeHTML(alert.port)}</dd>
+                    <dt>Process</dt><dd>${escapeHTML(alert.process)}</dd>
+                </dl>
+                <p class="alert-message">${escapeHTML(alert.message)}</p>
+            </article>`).join("") || `<div class="empty">${emptyText}</div>`;
+        list.scrollTop = previousScroll;
+
+        const scanTime = document.getElementById("alertScanTime");
+        if (scanTime) scanTime.textContent = `LAST SCAN ${data.scan_time}`;
     }
 
     let currentNewsArticles = [];
@@ -1099,12 +1159,13 @@
 
             currentNewsArticles = data.news_articles || [];
             renderNews();
+            renderAlerts(data);
 
             const systemValues = document.querySelectorAll(
                 ".lower-workspace .panel:first-child .status-row strong"
             );
             [
-                data.network_endpoints, data.process_total, data.alerts, data.scan_time
+                data.network_endpoints, data.process_total, data.alert_summary, data.scan_time
             ].forEach((value, index) => {
                 if (systemValues[index]) systemValues[index].textContent = value ?? "N/A";
             });

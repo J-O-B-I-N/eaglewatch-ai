@@ -7,7 +7,11 @@ from zoneinfo import ZoneInfo
 
 from flask import Flask, render_template, jsonify, request
 
-from security.ai_briefing import BriefingError, generate_security_briefing
+from security.ai_briefing import (
+    BriefingError,
+    generate_security_briefing,
+    normalize_alert_severity,
+)
 from security.ai_assessment import generate_consolidated_assessment
 from security.assessment_status import is_current_manual_assessment
 
@@ -245,6 +249,52 @@ def get_service_status(system, update):
     }
 
 
+def alert_field(value, missing="Not recorded"):
+    """Return display text for an alert field that may be absent or malformed."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return missing
+    return str(value).strip() or missing
+
+
+def get_alert_details(alerts):
+    """Prepare alerts for display, most severe first; skip malformed entries."""
+    details = []
+
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+
+        # Process alerts have no protocol or port, so nothing is missing.
+        missing_network = (
+            "Not applicable"
+            if alert.get("type") in ("HIGH_CPU", "HIGH_MEMORY")
+            else "Not recorded"
+        )
+        details.append({
+            "type": alert_field(alert.get("type")),
+            "severity": normalize_alert_severity(alert.get("severity")),
+            "protocol": alert_field(alert.get("protocol"), missing_network),
+            "port": alert_field(alert.get("port"), missing_network),
+            "process": alert_field(alert.get("process")),
+            "message": alert_field(alert.get("message")),
+        })
+
+    order = ("WARNING", "UNKNOWN", "INFO")
+    return sorted(details, key=lambda item: order.index(item["severity"]))
+
+
+def summarize_alerts(total, details):
+    """Return the alert total with its severity breakdown."""
+    counts = {"WARNING": 0, "INFO": 0, "UNKNOWN": 0}
+    for item in details:
+        counts[item["severity"]] += 1
+
+    summary = f"{total} ({counts['WARNING']} WARNING / {counts['INFO']} INFO"
+    if counts["UNKNOWN"]:
+        summary += f" / {counts['UNKNOWN']} UNKNOWN"
+    return summary + ")"
+
+
 def get_dashboard_data():
 
     nvd = load_json("nvd_report.json")
@@ -386,10 +436,13 @@ def get_dashboard_data():
 
     process_total = process_monitoring.get("total_processes", 0)
 
-    alerts = security_analysis.get(
-        "total_alerts",
-        len(security_analysis.get("alerts", []))
-    )
+    alert_records = security_analysis.get("alerts")
+    alerts_available = isinstance(alert_records, list)
+    if not alerts_available:
+        alert_records = []
+
+    alerts = security_analysis.get("total_alerts", len(alert_records))
+    alert_details = get_alert_details(alert_records)
 
     confirmed = sum(
         1 for item in assessments
@@ -525,6 +578,9 @@ def get_dashboard_data():
         "trivy_unresolved": trivy_unresolved_count,
         "risk_stale": risk_stale,
         "alerts": alerts,
+        "alert_details": alert_details,
+        "alert_summary": summarize_alerts(alerts, alert_details),
+        "alerts_available": alerts_available,
 
         "network_endpoints": network_endpoints,
         "process_total": process_total,

@@ -47,7 +47,7 @@ These matches are investigative evidence, not proof that a vulnerability is expl
 
 ### AI security briefing
 
-The briefing reads current local monitoring, inventory, risk, update, and manual-assessment reports. It creates an allowlisted aggregate snapshot: alert counts, endpoint counts, package totals, data freshness labels, and vulnerability classification counts. It does not send individual process names, package names, PIDs, IP addresses, CVE identifiers, or report reasoning in that snapshot.
+The briefing reads current local monitoring, inventory, risk, update, and manual-assessment reports. It creates an allowlisted aggregate snapshot: alert counts by type and severity, endpoint counts, package totals, data freshness labels, and vulnerability classification counts. It does not send individual process names, package names, PIDs, IP addresses, CVE identifiers, or report reasoning in that snapshot.
 
 When a provider is configured and current data is available, the snapshot is sent to that external provider to generate the explanation. **Do not enable a provider if sending these aggregate security counts outside the system is not acceptable.** The dashboard renders model text as text, validates its response shape, and keeps the risk engine's classifications separate from the generated explanation. AI output does not alter assessment classifications or scores and can be incomplete.
 
@@ -195,6 +195,7 @@ python eaglewatch_dev.py test
 ## Security, privacy, and limitations
 
 - Heuristic monitoring alerts can produce false positives and do not prove malicious activity.
+- Network exposure alerts are merged by protocol, port, and process name. If the owners of two different services cannot be identified, both are named `Unknown` and can appear as one alert when they share a protocol and port.
 - Product identity mappings and version/configuration matches are evidence for investigation, not proof of an exploitable vulnerability.
 - Operating system, hardware, and other environmental conditions in NVD configurations may remain unresolved.
 - Debian version comparisons are heuristic; Kali-specific backports and distribution patch status are not comprehensively verified.

@@ -82,6 +82,12 @@ class TcpExposureTests(NetworkDetectionTestCase):
                 )
                 self.assertNotIn("all IPv", alert["message"])
 
+    def test_ipv4_mapped_wildcard_means_all_ipv4_interfaces(self):
+        alert = self.single_alert(tcp("::ffff:0.0.0.0"))
+        self.assertEqual(alert["severity"], "WARNING")
+        self.assertIn("listening on all IPv4 interfaces", alert["message"])
+        self.assertNotIn("IPv6", alert["message"])
+
     def test_tcp_in_ephemeral_range_still_alerts(self):
         self.single_alert(tcp("0.0.0.0", 45000))
 
@@ -166,6 +172,26 @@ class DeduplicationTests(NetworkDetectionTestCase):
 
     def test_loopback_binding_does_not_hide_exposed_binding(self):
         self.single_alert(tcp("127.0.0.1", 80), tcp("192.168.1.20", 80))
+
+    def test_unknown_processes_on_one_port_share_an_alert(self):
+        """Known limitation: unidentified owners cannot be told apart."""
+        alert = self.single_alert(
+            tcp("0.0.0.0", 80, "Unknown"),
+            tcp("192.168.1.20", 80, "Unknown"),
+        )
+        self.assertEqual(alert["process"], "Unknown")
+        self.assertIn(
+            "all IPv4 interfaces and a specific non-loopback address",
+            alert["message"],
+        )
+
+    def test_unknown_processes_stay_separate_by_port_and_protocol(self):
+        alerts = detect_network_anomalies([
+            tcp("0.0.0.0", 53, "Unknown"),
+            udp("0.0.0.0", 53, "Unknown"),
+            tcp("0.0.0.0", 80, "Unknown"),
+        ])
+        self.assertEqual(len(alerts), 3)
 
     def test_different_services_stay_separate(self):
         alerts = detect_network_anomalies([
