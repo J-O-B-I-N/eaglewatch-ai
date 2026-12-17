@@ -25,6 +25,18 @@ SYSTEM_MAX_AGE = timedelta(minutes=10)
 INTELLIGENCE_MAX_AGE = timedelta(hours=26)
 NEWS_MAX_AGE = timedelta(hours=24)
 
+# Assessment fields the dashboard page displays or counts. Add a field here
+# before using it in the page's live refresh.
+COMPACT_ASSESSMENT_FIELDS = (
+    "package",
+    "cve_id",
+    "installed_version",
+    "nvd_version_assessment",
+    "overall_assessment",
+    "confirmed_vulnerable",
+    "confirmed_fixed",
+)
+
 
 def safe_http_url(value):
     """Return an absolute HTTP(S) URL, or None if it is unsafe or malformed."""
@@ -615,6 +627,22 @@ def get_dashboard_data():
     }
 
 
+def compact_dashboard_data(data):
+    """Return a copy with only the assessment fields the page needs."""
+    return {
+        **data,
+        "assessments": [
+            {
+                field: item[field]
+                for field in COMPACT_ASSESSMENT_FIELDS
+                if field in item
+            }
+            if isinstance(item, dict) else item
+            for item in data["assessments"]
+        ],
+    }
+
+
 @app.route("/")
 def dashboard():
     return render_template(
@@ -625,7 +653,10 @@ def dashboard():
 
 @app.route("/api/dashboard")
 def dashboard_api():
-    response = jsonify(get_dashboard_data())
+    data = get_dashboard_data()
+    if request.args.get("view") == "compact":
+        data = compact_dashboard_data(data)
+    response = jsonify(data)
     response.headers["Cache-Control"] = "no-store"
     return response
 

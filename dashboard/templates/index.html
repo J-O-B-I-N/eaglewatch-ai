@@ -1115,7 +1115,7 @@
 
     async function refreshDashboard() {
         try {
-            const response = await fetch("/api/dashboard", { cache: "no-store" });
+            const response = await fetch("/api/dashboard?view=compact", { cache: "no-store" });
             if (!response.ok) throw new Error("Dashboard API request failed");
             const data = await response.json();
 
