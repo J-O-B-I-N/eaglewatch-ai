@@ -48,6 +48,8 @@ def scan_ports():
                 if protocol == "TCP"
                 else "BOUND"
             ),
+            # Only whether a remote peer exists; its address is never stored.
+            "remote_connected": bool(connection.raddr),
             "pid": connection.pid,
             "process": process_name
 
