@@ -59,6 +59,16 @@ The code supports these providers, in priority order when configured:
 
 Set one or more provider key variables in the environment of the dashboard process. Keys are not stored in the repository or sent to the browser. If no provider is configured, the briefing endpoint reports that AI briefing is unavailable. If reports are not current, the implementation can return a local unavailable-data summary without calling a provider. Provider integration is implemented and unit-tested with mocked responses; successful live provider operation is not claimed here.
 
+### Supplementary consolidated AI assessment
+
+The dashboard also provides an experimental, on-demand consolidated assessment through `POST /api/ai-assessment`. It saves its result separately to `reports/ai_assessment.json`; it does not modify `risk_report.json` or Python risk-engine classifications. Its structured sections distinguish source-backed records, AI interpretation, conflicting or incomplete evidence, unknown conditions, and suggested next steps. The result is supplementary and is not a security verdict.
+
+This analysis reads only `risk_report.json`, `nvd_enrichment.json`, `validated_evidence.json`, `changelog_evidence.json`, `trivy_evidence.json`, and `intelligence_update_status.json`, plus `trivy_scan_status.json` to verify Trivy freshness. It does not send the full software inventory or raw system-monitoring report. The request is limited by input file size, record count, and prompt size. It includes selected CVE identifiers, package names and installed versions, source classifications/severity, and approved security reference URLs when present. The legacy AI briefing above uses its separate aggregate-only snapshot.
+
+The consolidated assessment filters package versions to Debian version syntax and rejects paths, URLs, hostnames, and IP addresses. It limits references to an allowlist of HTTPS security sources and strips URL query strings. This filtering is a minimization measure, not a guarantee that package/version data is non-sensitive; review the external transmission before enabling provider keys. AI output remains fallible, cannot alter Python classifications, and must not be treated as verification. The feature does not perform live internet research. Tests use mocked provider responses; real-provider behavior has not been established.
+
+Trivy evidence is included only when the normalized report, the local Trivy status marker, and the latest updater scanner status agree on success, scan/request/assessment identifiers, timestamps, and raw-report digest. Otherwise findings are excluded and marked historical or unverified. Privileged Trivy scanning is deferred: no Trivy systemd service is supplied or configured here, and live privileged scanning and deployment permissions have not been validated.
+
 ### Manual assessment status
 
 `python -m security.manual_assessment_status` validates the existing assessment pipeline reports and writes a separate `manual_assessment_status.json` record. It does not run collectors or claim that a full automatic update succeeded. The writer validates the pipeline reports' schema-defined timestamps, rejecting missing, invalid, timezone-naive, future, older-than-26-hour, and out-of-order timestamps. The shared status check also requires a fresh risk report, a matching recorded risk timestamp, and consistent assessment counts.
@@ -191,6 +201,8 @@ python eaglewatch_dev.py test
 - Changelog evidence and equality with the current APT candidate do not independently prove that a package contains a fix.
 - The dashboard displays reports and their freshness; it does not itself run scans.
 - AI briefing sends only the allowlisted aggregate snapshot to a configured external provider. Model output may be wrong or incomplete and does not change risk-engine classifications.
+- The experimental consolidated AI assessment may transmit selected CVE, package/version, evidence classification, and approved reference data to the configured external provider; it is supplementary, has not been validated with a real provider, and does not change Python risk classifications.
+- Privileged Trivy scanning is deferred and has not been validated against an installed service or live scan.
 - Reports may contain local process, network, inventory, and assessment information. They are runtime data and should be protected and excluded from source control.
 - The provided systemd files contain fixed user and path assumptions and require local review before deployment.
 
@@ -206,6 +218,7 @@ EagleWatch AI is an investigation-support project, not a substitute for professi
 | Inventory, evidence, and risk assessment pipeline | Implemented; assessment results remain investigative evidence |
 | RSS, CERT-In, and combined cyber-news reports | Implemented; collection status is separate from required assessment status |
 | AI security briefing and provider failover | Implemented; mocked provider tests pass, live provider operation not verified |
+| Supplementary consolidated AI assessment | Experimental; bounded selected reports, mocked provider tests only; live provider and privileged Trivy operation not verified |
 | Manual assessment status validation | Implemented with report timestamp freshness checks and focused coverage |
 | systemd intelligence updater | Unit and timer provided; active scheduling not verified here |
 | Guided end-user installation | Planned |

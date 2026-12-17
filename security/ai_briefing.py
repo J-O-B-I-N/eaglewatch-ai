@@ -417,7 +417,7 @@ def _provider_request(provider, snapshot, system_instruction):
                 break
             time.sleep(2)
     else:
-        body = {"model": provider.model, "messages": [{"role": "system", "content": system_instruction}, {"role": "user", "content": user_text}], "response_format": {"type": "json_object"}, "temperature": 0.2, "max_tokens": 900}
+        body = {"model": provider.model, "messages": [{"role": "system", "content": system_instruction}, {"role": "user", "content": user_text}], "response_format": {"type": "json_object"}, "temperature": 0.2, "max_tokens": 2000}
         headers = {"Authorization": f"Bearer {provider.api_key}", "Content-Type": "application/json"}
         if provider.name == "openrouter":
             headers["HTTP-Referer"] = "https://eaglewatch.ai"

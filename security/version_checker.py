@@ -1,27 +1,6 @@
 
 import re
-import subprocess
-
-
-def compare_versions(installed, boundary, operator):
-    """Compare Debian-compatible versions using dpkg."""
-    allowed = {"lt", "le", "eq", "ge", "gt"}
-
-    if operator not in allowed:
-        raise ValueError("Unsupported comparison operator")
-
-    result = subprocess.run(
-        ["dpkg", "--compare-versions", installed, operator, boundary],
-        capture_output=True,
-        text=True
-    )
-
-    if result.returncode not in (0, 1):
-        raise RuntimeError(
-            result.stderr or "Version comparison failed"
-        )
-
-    return result.returncode == 0
+from security.debian_version import compare_versions
 
 
 def extract_upstream_version(package_version):
@@ -84,8 +63,8 @@ def is_version_affected(installed, cpe_match):
         try:
             return compare_versions(
                 upstream_version,
-                exact_version,
-                "eq"
+                "eq",
+                exact_version
             )
         except (ValueError, RuntimeError):
             return None
@@ -97,22 +76,22 @@ def is_version_affected(installed, cpe_match):
 
     try:
         if start_in and not compare_versions(
-            upstream_version, start_in, "ge"
+            upstream_version, "ge", start_in
         ):
             return False
 
         if start_ex and not compare_versions(
-            upstream_version, start_ex, "gt"
+            upstream_version, "gt", start_ex
         ):
             return False
 
         if end_in and not compare_versions(
-            upstream_version, end_in, "le"
+            upstream_version, "le", end_in
         ):
             return False
 
         if end_ex and not compare_versions(
-            upstream_version, end_ex, "lt"
+            upstream_version, "lt", end_ex
         ):
             return False
 

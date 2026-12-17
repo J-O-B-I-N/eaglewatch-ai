@@ -3,6 +3,7 @@ import json
 import subprocess
 from pathlib import Path
 from datetime import datetime, timezone
+from security.debian_version import compare_versions
 
 
 def get_package_evidence(package):
@@ -37,10 +38,16 @@ def get_package_evidence(package):
             status = "NOT_INSTALLED"
         elif not candidate or candidate == "(none)":
             status = "NO_CANDIDATE_AVAILABLE"
-        elif installed == candidate:
-            status = "UP_TO_DATE_WITH_CANDIDATE"
         else:
-            status = "UPDATE_AVAILABLE"
+            try:
+                if compare_versions(installed, "eq", candidate):
+                    status = "UP_TO_DATE_WITH_CANDIDATE"
+                elif compare_versions(installed, "lt", candidate):
+                    status = "UPDATE_AVAILABLE"
+                else:
+                    status = "INSTALLED_VERSION_NEWER_THAN_CANDIDATE"
+            except (ValueError, RuntimeError):
+                status = "VERSION_COMPARISON_UNKNOWN"
 
         return {
             "package": package,

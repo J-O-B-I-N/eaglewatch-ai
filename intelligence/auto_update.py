@@ -15,6 +15,9 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 REPORTS_DIR = BASE_DIR / "reports"
 BACKUP_DIR = BASE_DIR / "backups"
+TRIVY_CURRENT_RUN_EVIDENCE_ALLOWED = False
+CURRENT_ASSESSMENT_RUN_ID = None
+CURRENT_TRIVY_REQUEST_ID = None
 
 COLLECTORS = [
     {
@@ -82,6 +85,69 @@ NEWS_STAGES = [
     {"name": "CERT-In Advisories", "module": "intelligence.certin_collector", "report": "certin_report.json"},
     {"name": "Combined Cyber News", "module": "intelligence.combined_news", "report": "combined_cyber_news_report.json"},
 ]
+
+
+def run_trivy_scanner():
+    """Run Trivy independently; scanner failure never halts other stages."""
+    global TRIVY_CURRENT_RUN_EVIDENCE_ALLOWED, CURRENT_TRIVY_REQUEST_ID
+    TRIVY_CURRENT_RUN_EVIDENCE_ALLOWED = False
+    CURRENT_TRIVY_REQUEST_ID = None
+    assessment_run_id = CURRENT_ASSESSMENT_RUN_ID or str(uuid.uuid4())
+    try:
+        from security.trivy_scanner import run_scan
+
+        result = run_scan(assessment_run_id)
+    except Exception as error:
+        # Keep exception details out of logs and status to avoid leaking
+        # command/environment data that may contain sensitive strings.
+        result = {
+            "name": "Trivy vulnerability scan",
+            "module": "security.trivy_scanner",
+            "status": "FAILED",
+            "message": f"Optional scanner failed ({type(error).__name__}).",
+            "available": False,
+            "assessment_run_id": assessment_run_id,
+        }
+    if result.get("status") == "SUCCESS":
+        if (result.get("assessment_run_id") != assessment_run_id
+                or not isinstance(result.get("request_id"), str)):
+            result["status"] = "FAILED"
+            result["message"] = "Scan identity did not match the current assessment run."
+        else:
+            CURRENT_TRIVY_REQUEST_ID = result["request_id"]
+    result["assessment_run_id"] = assessment_run_id
+
+    # This current-run marker lets the risk engine ignore an older successful
+    # normalized report when today's optional scan failed.
+    try:
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        path = REPORTS_DIR / "trivy_scan_status.json"
+        descriptor, temporary = tempfile.mkstemp(
+            prefix=".trivy_scan_status.", suffix=".tmp", dir=REPORTS_DIR
+        )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+                json.dump(result, output, indent=2)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary, path)
+            TRIVY_CURRENT_RUN_EVIDENCE_ALLOWED = result.get("status") == "SUCCESS"
+        finally:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+    except OSError:
+        # Scanner status is also included in the update summary. Failure to
+        # save this marker disables Trivy evidence in the current risk run.
+        TRIVY_CURRENT_RUN_EVIDENCE_ALLOWED = False
+        result["status"] = "FAILED"
+        result["evidence_usable"] = False
+        result["message"] = (
+            "Current-run scanner status could not be saved; Trivy evidence "
+            "is disabled for this assessment."
+        )
+    return result
 
 
 REPORT_SCHEMAS = {
@@ -405,6 +471,15 @@ def run_module(stage, timeout=180):
                 "message": message,
             }
 
+        run_environment = None
+        if stage.get("module") == "security.risk_engine":
+            run_environment = os.environ.copy()
+            run_environment["EAGLEWATCH_TRIVY_EVIDENCE_CURRENT_RUN"] = (
+                "1" if TRIVY_CURRENT_RUN_EVIDENCE_ALLOWED else "0"
+            )
+            run_environment["EAGLEWATCH_ASSESSMENT_RUN_ID"] = CURRENT_ASSESSMENT_RUN_ID or ""
+            run_environment["EAGLEWATCH_TRIVY_REQUEST_ID"] = CURRENT_TRIVY_REQUEST_ID or ""
+
         started_at = datetime.now(timezone.utc)
 
         try:
@@ -415,6 +490,7 @@ def run_module(stage, timeout=180):
                 text=True,
                 timeout=timeout,
                 check=False,
+                env=run_environment,
             )
 
             if result.stdout:
@@ -556,7 +632,8 @@ def run_news_update():
     return results
 
 
-def save_status(collector_results, pipeline_results, news_results=None):
+def save_status(collector_results, pipeline_results, news_results=None,
+                scanner_results=None):
     """Save an overall update summary."""
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -604,6 +681,13 @@ def save_status(collector_results, pipeline_results, news_results=None):
             "total": len(NEWS_STAGES),
             "results": news_results or [],
         },
+        "scanners": {
+            "trivy": scanner_results or {
+                "status": "UNKNOWN",
+                "message": "Trivy scanner was not run.",
+                "available": False,
+            }
+        },
     }
 
     status_path = REPORTS_DIR / "intelligence_update_status.json"
@@ -622,9 +706,16 @@ def update_all():
     print("EAGLEWATCH AI - AUTOMATED SECURITY UPDATE")
     print("=" * 60)
 
+    global CURRENT_ASSESSMENT_RUN_ID, CURRENT_TRIVY_REQUEST_ID
+    CURRENT_ASSESSMENT_RUN_ID = str(uuid.uuid4())
+    CURRENT_TRIVY_REQUEST_ID = None
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
     collector_results = run_collectors()
+    # Run the optional host scan before risk assessment so a fresh successful
+    # normalized report is available to the Python engine. Its failure is
+    # recorded separately and does not gate any existing stage.
+    scanner_results = run_trivy_scanner()
 
     all_collectors_succeeded = (
         len(collector_results) == len(COLLECTORS)
@@ -655,7 +746,9 @@ def update_all():
         ]
 
     news_results = run_news_update()
-    summary = save_status(collector_results, pipeline_results, news_results)
+    summary = save_status(
+        collector_results, pipeline_results, news_results, scanner_results
+    )
 
     print("\n" + "=" * 60)
     print("UPDATE SUMMARY")

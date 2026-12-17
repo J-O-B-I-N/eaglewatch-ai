@@ -1,6 +1,8 @@
 import json
+import os
 from pathlib import Path
 from datetime import datetime, timezone
+import uuid
 
 from security.version_checker import is_version_affected
 
@@ -29,6 +31,49 @@ CPE_PRODUCT_MAPPINGS = {
 RELATED_PRODUCT_CANDIDATES = {
     "chromium": {("google", "chrome")},
 }
+
+
+def load_current_trivy_report():
+    """Load only a successful report explicitly authorized for this run."""
+    # Missing or unrecognized authorization is not permission to consume
+    # historical evidence; matching report and marker timestamps are not proof
+    # that Trivy succeeded during this assessment run.
+    if os.environ.get("EAGLEWATCH_TRIVY_EVIDENCE_CURRENT_RUN") != "1":
+        return None
+    assessment_run_id = os.environ.get("EAGLEWATCH_ASSESSMENT_RUN_ID")
+    request_id = os.environ.get("EAGLEWATCH_TRIVY_REQUEST_ID")
+    if not (_is_uuid(assessment_run_id) and _is_uuid(request_id)):
+        return None
+    report_path = REPORT_DIR / "trivy_evidence.json"
+    status_path = REPORT_DIR / "trivy_scan_status.json"
+    if not report_path.is_file() or not status_path.is_file():
+        return None
+    report = load_json("trivy_evidence.json")
+    status = load_json("trivy_scan_status.json")
+    if not (
+        isinstance(status, dict)
+        and status.get("status") == "SUCCESS"
+        and isinstance(report, dict)
+        and report.get("scan_status") == "SUCCESS"
+        and status.get("last_successful_scan") == report.get("scanned_at")
+        and status.get("assessment_run_id") == assessment_run_id
+        and report.get("assessment_run_id") == assessment_run_id
+        and status.get("request_id") == request_id
+        and report.get("request_id") == request_id
+        and isinstance(status.get("raw_sha256"), str)
+        and status.get("raw_sha256") == report.get("raw_sha256")
+    ):
+        return None
+    return report
+
+
+def _is_uuid(value):
+    if not isinstance(value, str):
+        return False
+    try:
+        return str(uuid.UUID(value)) == value
+    except (ValueError, TypeError, AttributeError):
+        return False
 
 
 def load_json(filename):
@@ -371,7 +416,8 @@ def assess_candidate(
     candidate,
     enrichment,
     package_evidence,
-    changelog_index
+    changelog_index,
+    trivy_report=None,
 ):
     cve_id = candidate.get("cve_id")
     package_name = candidate.get("package")
@@ -400,6 +446,24 @@ def assess_candidate(
     result.update(
         get_changelog_evidence(candidate, changelog_index)
     )
+
+    # Trivy is attached as provenance-rich supporting evidence only. It does
+    # not overwrite NVD/configuration fields or confirmed-vulnerability state.
+    if isinstance(trivy_report, dict) and trivy_report.get("scan_status") == "SUCCESS":
+        from security.trivy_evidence import correlate_finding
+
+        trivy_matches = []
+        for finding in trivy_report.get("findings", []):
+            if not isinstance(finding, dict):
+                continue
+            if str(finding.get("vulnerability_id", "")).casefold() != str(cve_id or "").casefold():
+                continue
+            trivy_matches.append(correlate_finding(finding, candidate))
+        result["trivy_evidence"] = trivy_matches
+        result["trivy_correlated_findings"] = sum(
+            item["status"] == "POTENTIALLY_AFFECTED"
+            for item in trivy_matches
+        )
 
     package_info = package_evidence.get(package_name, {})
 
@@ -584,6 +648,12 @@ def main():
     enrichment_data = load_json("nvd_enrichment.json")
     kali_data = load_json("kali_package_report.json")
     changelog_data = load_json("validated_evidence.json")
+    trivy_data = load_current_trivy_report()
+    inventory_data = (
+        load_json("software_inventory.json")
+        if (REPORT_DIR / "software_inventory.json").is_file()
+        else {}
+    )
 
     if (
         candidates_data is None
@@ -613,16 +683,35 @@ def main():
     }
 
     changelog_index = build_changelog_index(changelog_data)
+    candidates = candidates_data.get("candidates", [])
+    inventory = (
+        inventory_data.get("software", [])
+        if isinstance(inventory_data, dict)
+        else []
+    )
+    if not isinstance(inventory, list):
+        inventory = []
+
+    from security.trivy_evidence import correlate_findings
+    trivy_findings = (
+        trivy_data.get("findings", [])
+        if isinstance(trivy_data, dict)
+        else []
+    )
+    trivy_collections = correlate_findings(
+        trivy_findings, inventory, candidates
+    )
 
     assessments = []
 
-    for candidate in candidates_data.get("candidates", []):
+    for candidate in candidates:
         assessments.append(
             assess_candidate(
                 candidate,
                 enrichment,
                 package_evidence,
-                changelog_index
+                changelog_index,
+                trivy_data,
             )
         )
 
@@ -652,6 +741,19 @@ def main():
         "overall_assessment_counts": {},
         "product_identity_counts": {},
         "changelog_evidence_counts": {},
+        "trivy_evidence": {
+            "status": "SUCCESS" if trivy_data is not None else "UNAVAILABLE",
+            "correlated_findings": trivy_collections["correlated"],
+            "unmatched_findings": trivy_collections["unmatched"],
+            "conflicting_findings": trivy_collections["conflicting"],
+            "unresolved_findings": trivy_collections["unresolved"],
+            "counts": {
+                "correlated": len(trivy_collections["correlated"]),
+                "unmatched": len(trivy_collections["unmatched"]),
+                "conflicting": len(trivy_collections["conflicting"]),
+                "unresolved": len(trivy_collections["unresolved"]),
+            },
+        },
         "note": (
             "NVD CPE identity and version comparisons are investigative "
             "evidence, not proof of vulnerability. Application version "

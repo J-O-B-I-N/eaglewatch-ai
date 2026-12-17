@@ -2,9 +2,9 @@
 import gzip
 import json
 import re
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from security.debian_version import compare_versions as debian_compare_versions
 
 CANDIDATE_PATH = Path("reports/vulnerability_candidates.json")
 REPORT_PATH = Path("reports/changelog_evidence.json")
@@ -13,22 +13,10 @@ REPORT_PATH = Path("reports/changelog_evidence.json")
 def compare_versions(installed, changelog):
     """Compare Debian package versions."""
     try:
-        result = subprocess.run(
-            ["dpkg", "--compare-versions", installed, "ge", changelog],
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-
-        if result.returncode == 0:
+        if debian_compare_versions(installed, "ge", changelog):
             return "INSTALLED_VERSION_NEWER_OR_EQUAL"
-
-        if result.returncode == 1:
-            return "INSTALLED_VERSION_OLDER"
-
-        return "VERSION_RELATION_UNKNOWN"
-
-    except (OSError, subprocess.TimeoutExpired):
+        return "INSTALLED_VERSION_OLDER"
+    except (ValueError, RuntimeError):
         return "VERSION_RELATION_UNKNOWN"
 
 
