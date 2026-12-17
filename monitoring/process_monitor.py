@@ -1,20 +1,46 @@
 
 import psutil
 import json
+import time
 from datetime import datetime
 from pathlib import Path
+
+# One shared measurement window for all processes.
+CPU_SAMPLE_SECONDS = 1.0
 
 
 def scan_processes():
 
-    results = []
+    # CPU usage is measured between two readings. Start every measurement,
+    # wait once, then collect, instead of waiting for each process in turn.
+    processes = []
 
-    for process in psutil.process_iter(
-        ["pid", "name", "username", "status", "memory_info", "cpu_percent"]
-    ):
+    for process in psutil.process_iter():
 
         try:
-            info = process.info
+            process.cpu_percent(interval=None)
+            processes.append(process)
+
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    time.sleep(CPU_SAMPLE_SECONDS)
+
+    results = []
+
+    for process in processes:
+
+        try:
+            # Read CPU first so later lookups do not stretch its window.
+            cpu_percent = process.cpu_percent(interval=None)
+
+            # Skip processes that ended, or whose PID now belongs to another.
+            if not process.is_running():
+                continue
+
+            info = process.as_dict(
+                ["pid", "name", "username", "status", "memory_info"]
+            )
 
             memory_mb = 0
 
@@ -29,7 +55,7 @@ def scan_processes():
                 "username": info["username"],
                 "status": info["status"],
                 "memory_mb": memory_mb,
-"cpu_percent": process.cpu_percent(interval=0.1)
+                "cpu_percent": cpu_percent
             })
 
         except (psutil.NoSuchProcess, psutil.AccessDenied):
