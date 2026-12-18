@@ -6,167 +6,154 @@
 
 ![Python](https://img.shields.io/badge/python-3.x-blue?logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/flask-dashboard-black?logo=flask)
-![Platform](https://img.shields.io/badge/platform-Kali%20%7C%20Debian-557C94?logo=linux&logoColor=white)
-![Status](https://img.shields.io/badge/status-active%20development-orange)
+![Platform](https://img.shields.io/badge/platform-Kali%20Linux-557C94?logo=linux&logoColor=white)
+![Status](https://img.shields.io/badge/status-in%20development-orange)
 
 <img width="1917" height="1041" alt="EagleWatch AI dashboard preview" src="https://github.com/user-attachments/assets/4617128d-ebcd-4fb1-a643-3bf561ff93b6" />
 
 </div>
 
-EagleWatch AI watches your Linux machine and the public threat landscape together. It monitors local processes and network endpoints, inventories installed packages, checks them against known exploited vulnerabilities, and shows everything, along with live cyber news, in a single Flask dashboard.
+EagleWatch AI watches a Linux machine and the public threat landscape together. It monitors local processes and network endpoints, inventories installed packages, checks them against vulnerabilities known to be exploited in the wild, and shows everything, along with live cyber news, in a single dashboard.
 
 > [!NOTE]
-> EagleWatch AI supports investigation. It does not guarantee that a system is secure, and its matches are evidence to review, not confirmed vulnerabilities.
+> EagleWatch AI is in active development and is not yet packaged for installation. This page describes what the project does and how it works.
+
+## 🎯 Why EagleWatch AI
+
+Security information usually lives in many separate places: process and network tools, package lists, vulnerability databases and advisory feeds. Checking them one by one is slow, and it's easy to miss how they connect.
+
+EagleWatch AI brings these sources together on one machine. It answers questions like:
+
+- Which services on this machine are listening for network connections?
+- Do any installed packages match vulnerabilities that attackers are actively exploiting?
+- How strong is the evidence that a package is affected or already fixed?
+- What is happening in the wider threat landscape today?
 
 ## ✨ Features
 
-- **System monitoring**: CPU and memory use, running processes, listening TCP and bound UDP endpoints, with alerts for high resource use and network exposure.
-- **Vulnerability intelligence**: collects NVD CVEs, the CISA Known Exploited Vulnerabilities (KEV) catalog, MITRE ATT&CK techniques and the Debian Security Tracker.
-- **Evidence-based assessment**: matches installed packages to CVEs and weighs Debian tracker data, NVD version ranges, package changelogs and APT status to give each CVE a clear status.
-- **Cyber news feed**: RSS news and CERT-In advisories, deduplicated and searchable.
-- **AI security briefing (optional)**: a plain-language summary of your security status from Gemini, Groq or OpenRouter, built from aggregate counts only.
-- **Scheduled updates**: a systemd timer refreshes intelligence daily, and each stage validates its report and rolls back if it fails.
+### 🖥️ System monitoring
+- Tracks CPU and memory use for every running process.
+- Lists listening TCP and bound UDP endpoints with the process behind each one.
+- Raises alerts for high resource use and for services exposed on all network interfaces.
 
-## 🚀 Quick start
+### 🛡️ Vulnerability intelligence
+- Collects recent CVEs from the **NVD**.
+- Collects the **CISA Known Exploited Vulnerabilities (KEV)** catalog.
+- Collects **MITRE ATT&CK** Enterprise techniques.
+- Collects the **Debian Security Tracker**, which records fixed versions for Debian packages.
 
-**Requirements:** Kali Linux or another Debian-based system, Python 3, and the `dpkg`, `dpkg-query` and `apt-cache` tools.
+### 🔍 Evidence-based assessment
+EagleWatch AI matches installed packages to KEV-listed CVEs and then weighs several kinds of evidence:
 
-```bash
-git clone https://github.com/J-O-B-I-N/eaglewatch-ai.git
-cd eaglewatch-ai
+1. **Debian Security Tracker**: is the installed version older than the fixed version?
+2. **NVD version ranges**: does the installed version fall inside the affected range?
+3. **Package changelogs**: does the changelog mention a fix for this CVE?
+4. **APT status**: is the installed package the newest one available?
 
-python3 -m venv venv
-. venv/bin/activate
-pip install Flask beautifulsoup4 feedparser psutil requests
-```
+Each CVE then gets exactly one status:
 
-Collect data, then start the dashboard:
-
-```bash
-python -m monitoring.system_monitor   # scan this machine
-python -m intelligence.auto_update    # fetch intelligence and assess packages (needs internet)
-python -m dashboard.app               # open http://127.0.0.1:5000
-```
-
-## 🛠️ Usage
-
-| Command | What it does |
+| Status | Meaning |
 |---|---|
-| `python -m dashboard.app` | Serves the dashboard at `http://127.0.0.1:5000`. It only reads reports and never scans. |
-| `python -m monitoring.system_monitor` | Runs one system scan. |
-| `python -m monitoring.auto_monitor` | Scans every 60 seconds until stopped. |
-| `python -m intelligence.auto_update` | Runs the full intelligence and assessment pipeline. |
-| `python -m security.manual_assessment_status` | Validates existing assessment reports without collecting new data. |
+| 🔴 **Vulnerable** | The tracker confirms the installed version is older than the fix. |
+| 🔵 **Potentially vulnerable** | The tracker lists the CVE as open or undetermined for this package. |
+| 🟡 **Investigation required** | The evidence is not strong enough either way. |
+| 🟢 **No known vulnerability** | The evidence indicates the installed version is fixed. |
+| ⚪ **Data unavailable** | The tracker data could not be retrieved. |
 
-All output is written as JSON to `reports/`, which is kept out of Git.
+Each finding also gets a risk score and an investigation priority, so the most urgent items stand out.
 
-### Reading the results
+### 📰 Cyber news
+- Collects security news from RSS feeds and advisories from **CERT-In**.
+- Removes duplicates and shows a searchable, filterable feed on the dashboard.
 
-Each CVE that matches an installed package gets one status:
+### 🤖 AI security briefing (optional)
+- Explains the machine's security status in plain language and suggests next steps.
+- Works with Google Gemini, Groq or OpenRouter, and falls back to the next provider if one fails.
+- Sends only aggregate counts, such as the number of alerts by severity. It never sends process names, package names, IP addresses or CVE IDs.
+- AI output is kept separate from the risk engine and never changes its results.
 
-| Status | Meaning | Dashboard label |
-|---|---|---|
-| `VULNERABLE` | The Debian tracker confirms the installed version is older than the fix. | Action Required |
-| `POTENTIALLY VULNERABLE` | The tracker lists the CVE as open or undetermined for this package. | Check Manually |
-| `INVESTIGATION REQUIRED` | The evidence is not strong enough either way. | Verify Version |
-| `NO KNOWN VULNERABILITY DETECTED` | The evidence indicates the installed version is fixed. | No Action Needed |
-| `DATA UNAVAILABLE` | The tracker data could not be retrieved. | — |
-
-## ⚙️ Configuration
-
-The AI briefing is optional. To turn it on, set at least one provider key in the environment of the dashboard process. Providers are tried in this order:
-
-| Variable | Provider | Optional model override |
-|---|---|---|
-| `GEMINI_API_KEY` | Google Gemini | `GEMINI_MODEL` |
-| `GROQ_API_KEY` | Groq | `GROQ_MODEL` |
-| `OPENROUTER_API_KEY` | OpenRouter (free models only) | — |
-
-The briefing sends only aggregate counts, such as the number of alerts by severity and package totals. It never sends process names, package names, IP addresses or CVE IDs. The experimental `/api/ai-assessment` endpoint sends more: selected CVE IDs, package names and versions. Leave the keys unset if neither is acceptable.
-
-Keep API keys out of source files. `.env` files are ignored by Git.
-
-### Scheduled updates with systemd
-
-The `systemd/` folder has a service and timer that run the intelligence pipeline daily at 02:00. The unit files assume the project is at `/home/kali/eaglewatch-ai` and runs as user `kali`. Edit them first if your setup differs.
-
-```bash
-sudo cp systemd/eaglewatch-intelligence.{service,timer} /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now eaglewatch-intelligence.timer
-```
-
-Check on it with `systemctl list-timers eaglewatch-intelligence.timer` or `tail -f logs/intelligence_update.log`.
+### ⏱️ Automated and self-checking
+- A daily scheduled job refreshes all intelligence and assessments.
+- Each pipeline stage validates its own output. If a stage fails, the previous report is restored.
+- The dashboard shows how fresh each data source is and flags anything out of date.
 
 ## 🧩 How it works
 
 ```text
-monitoring/  ──► system report ─────────────────────────────┐
-                                                            │
-intelligence/ ─► NVD · CISA KEV · ATT&CK · Debian tracker   ├──► reports/*.json ──► dashboard/
-security/    ──► inventory → matching → evidence → risk ────┤
-intelligence/ ─► RSS news · CERT-In advisories ─────────────┘
+┌────────────────────┐   ┌───────────────────────────────┐   ┌─────────────────┐
+│     Monitoring     │   │      Intelligence sources     │   │   Cyber news    │
+│ processes · ports  │   │ NVD · KEV · ATT&CK · Debian   │   │ RSS · CERT-In   │
+│ packages · alerts  │   │ Security Tracker              │   │                 │
+└─────────┬──────────┘   └───────────────┬───────────────┘   └────────┬────────┘
+          │                              │                            │
+          │                 ┌────────────▼────────────┐               │
+          │                 │   Assessment pipeline   │               │
+          │                 │ match → evidence → risk │               │
+          │                 └────────────┬────────────┘               │
+          │                              │                            │
+          └──────────────► Local JSON reports ◄───────────────────────┘
+                                         │
+                              ┌──────────▼──────────┐
+                              │   Flask dashboard   │──► AI briefing (optional)
+                              └─────────────────────┘
 ```
 
-1. **Monitoring** records processes, endpoints and alerts.
+1. **Monitoring** records processes, network endpoints, installed packages and alerts.
 2. **Collectors** download public vulnerability intelligence.
-3. **Assessment** matches installed packages to CVEs, gathers evidence and writes the risk report.
-4. **News** collection runs separately, so a news failure never fails the main pipeline.
-5. **The dashboard** reads the reports and shows how fresh each one is.
+3. **The assessment pipeline** matches packages to CVEs, gathers evidence and writes the risk report.
+4. **News collection** runs separately, so a news failure never affects the main pipeline.
+5. **The dashboard** reads the local reports. It never scans or collects data itself.
 
-### Project structure
+All data stays on the machine as local reports. Only the optional AI briefing sends anything out, and it sends aggregate counts only.
+
+## 🏗️ Tech stack
+
+| Area | Technology |
+|---|---|
+| Language | Python 3 |
+| Dashboard | Flask, HTML, CSS, JavaScript |
+| System data | psutil, dpkg, APT |
+| Data collection | Requests, feedparser, BeautifulSoup |
+| Intelligence sources | NVD API, CISA KEV, MITRE ATT&CK, Debian Security Tracker, CERT-In, RSS |
+| AI providers | Google Gemini, Groq, OpenRouter |
+| Scheduling | systemd timer |
+| Testing | unittest (280+ tests) |
+
+## 📁 Project structure
 
 ```text
 eaglewatch-ai/
-├── dashboard/      Flask app, templates and static files
-├── intelligence/   Collectors and the update pipeline (auto_update.py)
-├── monitoring/     Process, port and software inventory monitors
+├── dashboard/      Flask web dashboard
+├── intelligence/   Intelligence and news collectors, update pipeline
+├── monitoring/     Process, network and software inventory monitors
 ├── security/       Matching, evidence checks, risk engine and AI briefing
-├── systemd/        Service and timer for scheduled updates
-├── tests/          unittest test suite
-└── eaglewatch_dev.py   Local development helper
+├── systemd/        Scheduled update service
+└── tests/          Automated test suite
 ```
-
-## 🧪 Testing
-
-```bash
-python -m unittest discover -s tests   # or, with pytest installed: python -m pytest
-python eaglewatch_dev.py diagnostics   # check paths, Git status and syntax
-```
-
-A few dashboard tests run JavaScript through Node.js and are skipped when Node isn't installed. AI provider tests use mocked responses.
 
 ## ⚠️ Limitations
 
 - Alerts are heuristics. A listening port does not mean it is reachable from outside.
-- Debian version comparison and Kali backport detection are best effort.
-- Changelog evidence and APT status support a conclusion but do not prove a fix is installed.
-- AI output can be wrong and never changes the risk engine's results.
-- Reports contain details about your machine. Keep them private.
+- It currently targets Kali Linux. Other Debian-based systems are untested, and package assessment depends on Debian package tools.
+- Matches are evidence for investigation, not proof that a vulnerability can be exploited.
+- Kali backports and distribution-specific patches are only partly detected.
+- AI output can be wrong or incomplete.
+
+EagleWatch AI supports security investigation. It is not a substitute for professional security analysis or a guarantee that a system is secure.
 
 ## 🗺️ Roadmap
 
-- [x] System monitoring and dashboard
+- [x] System and network monitoring
 - [x] NVD, CISA KEV, ATT&CK and Debian Security Tracker collection
-- [x] Evidence-based risk assessment
+- [x] Evidence-based vulnerability assessment
 - [x] Cyber news and CERT-In advisories
 - [x] Optional AI security briefing
-- [ ] `requirements.txt` and a guided installer
+- [x] Scheduled, self-validating update pipeline
+- [ ] Installation package and user guide
 - [ ] Historical trends for monitoring data
-- [ ] Portable systemd configuration
-- [ ] Stronger Kali backport verification
+- [ ] Support for other Linux distributions
+- [ ] Stronger detection of Kali backports
 
-## 🤝 Contributing
+## 👤 Author
 
-Contributions are welcome. To propose a change:
-
-1. Fork the repository and create a branch.
-2. Make your change and add tests for it.
-3. Run the test suite.
-4. Open a pull request describing what changed and why.
-
-For bugs or ideas, please [open an issue](https://github.com/J-O-B-I-N/eaglewatch-ai/issues).
-
-## 📄 License
-
-No license has been chosen yet. Until one is added, all rights are reserved by the author.
+Built by [J-O-B-I-N](https://github.com/J-O-B-I-N).
