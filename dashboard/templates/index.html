@@ -508,6 +508,17 @@
             .assessment-donut { width: 150px; }
             .authority-badge { white-space: normal; }
         }
+
+        /* Host toggle */
+        .host-toggle { display: flex; gap: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+        .host-toggle button { padding: 8px 16px; background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; transition: background .2s, color .2s; }
+        .host-toggle button.active { background: var(--cyan); color: #080f1d; }
+        .host-toggle button:hover:not(.active) { background: #1a2d45; }
+        .host-toggle select { padding: 8px 12px; background: transparent; border: none; border-left: 1px solid var(--border); color: var(--muted); font-size: 12px; cursor: pointer; }
+        .host-toggle select:focus { outline: none; background: #1a2d45; }
+        .host-label { display: flex; align-items: center; gap: 8px; }
+        .host-label .host-ip { font-size: 10px; color: var(--muted); }
+
     </style>
 </head>
 
@@ -518,8 +529,16 @@
         <h1><span>EAGLEWATCH</span> AI</h1>
         <div class="subtitle">Intelligent Cybersecurity Monitoring & Threat Intelligence</div>
     </div>
+    <div class="host-label">
+        <div class="host-toggle">
+            <button id="hostLocal" class="active">Local</button>
+            <select id="hostSelect"><option value="">Remote Agents</option></select>
+        </div>
+        <span class="host-ip" id="hostIp">127.0.0.1</span>
+    </div>
     <div class="system-status" id="systemStatus" data-status="checking" title="Checking monitoring services">● CHECKING STATUS</div>
 </header>
+
 
 <!-- ALERTS AT TOP - Most important for user to see first -->
 <section class="panel alert-top-panel" aria-labelledby="alertsHeading">
@@ -710,24 +729,24 @@
     <section class="panel">
         <div class="panel-heading">
             <h2>◈ SYSTEM MONITORING</h2>
-            <span class="panel-count">LOCAL HOST</span>
+            <span class="panel-count" id="activeHostLabel">LOCAL HOST</span>
         </div>
 
         <div class="status-row">
             <span>Network Endpoints</span>
-            <strong>{{ data.network_endpoints }}</strong>
+            <strong id="metricNetworkEndpoints">{{ data.network_endpoints }}</strong>
         </div>
         <div class="status-row">
             <span>Running Processes</span>
-            <strong>{{ data.process_total }}</strong>
+            <strong id="metricProcessTotal">{{ data.process_total }}</strong>
         </div>
         <div class="status-row">
             <span>Security Alerts</span>
-            <strong>{{ data.alert_summary }}</strong>
+            <strong id="metricAlertSummary">{{ data.alert_summary }}</strong>
         </div>
         <div class="status-row">
             <span>Last System Scan</span>
-            <strong>{{ data.scan_time }}</strong>
+            <strong id="metricScanTime">{{ data.scan_time }}</strong>
         </div>
     </section>
 
@@ -1156,7 +1175,7 @@
         try {
             const response = await fetch("/api/ai-assessment", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: "{}", cache: "no-store"
+                body: JSON.stringify({ host: currentHost }), cache: "no-store"
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || "AI assessment failed.");
@@ -1190,9 +1209,11 @@
         );
     }
 
+    let currentHost = "local";
+
     async function refreshDashboard() {
         try {
-            const response = await fetch("/api/dashboard?view=compact", { cache: "no-store" });
+            const response = await fetch(`/api/dashboard?view=compact&host=${currentHost}`, { cache: "no-store" });
             if (!response.ok) throw new Error("Dashboard API request failed");
             const data = await response.json();
 
@@ -1215,14 +1236,13 @@
             renderNews();
             renderAlerts(data);
 
-            const systemValues = document.querySelectorAll(
-                ".lower-workspace .panel:first-child .status-row strong"
-            );
-            [
-                data.network_endpoints, data.process_total, data.alert_summary, data.scan_time
-            ].forEach((value, index) => {
-                if (systemValues[index]) systemValues[index].textContent = value ?? "N/A";
-            });
+            // Update System Monitoring metrics
+            const el = id => document.getElementById(id);
+            if (el("metricNetworkEndpoints")) el("metricNetworkEndpoints").textContent = data.network_endpoints ?? "N/A";
+            if (el("metricProcessTotal")) el("metricProcessTotal").textContent = data.process_total ?? "N/A";
+            if (el("metricAlertSummary")) el("metricAlertSummary").textContent = data.alert_summary ?? "N/A";
+            if (el("metricScanTime")) el("metricScanTime").textContent = data.scan_time ?? "N/A";
+            if (el("activeHostLabel")) el("activeHostLabel").textContent = data.is_remote ? `REMOTE: ${data.remote_host?.toUpperCase()}` : "LOCAL HOST";
 
             const automationValues = document.querySelectorAll(
                 ".lower-workspace .panel:nth-child(2) .status-row strong"
@@ -1253,6 +1273,47 @@
 
     refreshDashboard();
     setInterval(refreshDashboard, 15000);
+
+    // Host toggle with remote agent dropdown
+    const hostLocal = document.getElementById("hostLocal");
+    const hostSelect = document.getElementById("hostSelect");
+    const hostIp = document.getElementById("hostIp");
+
+    hostLocal?.addEventListener("click", () => {
+        hostLocal.classList.add("active");
+        hostSelect.value = "";
+        hostIp.textContent = "127.0.0.1";
+        currentHost = "local";
+        const label = document.getElementById("activeHostLabel");
+        if (label) label.textContent = "LOCAL HOST";
+        refreshDashboard();
+    });
+
+    hostSelect?.addEventListener("change", () => {
+        const sel = hostSelect.value;
+        if (sel) {
+            hostLocal.classList.remove("active");
+            hostIp.textContent = sel;
+            currentHost = sel;
+            const label = document.getElementById("activeHostLabel");
+            if (label) label.textContent = `REMOTE: ${sel.toUpperCase()}`;
+            refreshDashboard();
+        }
+    });
+
+    // Load available remote hosts
+    async function loadRemoteHosts() {
+        try {
+            const res = await fetch("/api/remote-hosts");
+            const data = await res.json();
+            hostSelect.innerHTML = '<option value="">Remote Agents</option>';
+            for (const h of data.hosts || []) {
+                hostSelect.innerHTML += `<option value="${h}">${h}</option>`;
+            }
+        } catch (e) { /* ignore */ }
+    }
+    loadRemoteHosts();
+    setInterval(loadRemoteHosts, 60000);
 </script>
 
 

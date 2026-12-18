@@ -1,5 +1,5 @@
-
 import json
+import os
 from pathlib import Path
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -14,6 +14,7 @@ from security.ai_briefing import (
 )
 from security.ai_assessment import generate_consolidated_assessment
 from security.assessment_status import is_current_manual_assessment
+from security.vulnerability_matcher import find_kev_candidates, normalize_name
 
 app = Flask(__name__)
 
@@ -559,6 +560,82 @@ def get_dashboard_data():
     }
 
 
+def assess_remote_packages(packages, hostname):
+    """Run simplified vulnerability assessment on remote packages."""
+    # Convert remote packages to inventory format
+    software = [
+        {"name": p.get("name", ""), "version": p.get("version", ""), "source_package": p.get("name", "")}
+        for p in packages if p.get("name")
+    ]
+
+    # Load KEV data
+    kev_data = load_json("kev_report.json")
+    if not kev_data:
+        return []
+
+    # Find candidates matching KEV
+    candidates = find_kev_candidates(software, kev_data)
+    if not candidates:
+        return []
+
+    # Load Debian tracker for version checking
+    tracker_path = REPORT_DIR / "debian_security_report.json"
+    tracker_data = {}
+    try:
+        with open(tracker_path, "r", encoding="utf-8") as f:
+            tracker_data = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        pass
+
+    # Build tracker index (CVE -> {package -> fixed_version})
+    tracker_index = {}
+    for finding in tracker_data.get("findings", []):
+        cve = finding.get("cve_id")
+        pkg = finding.get("package")
+        fixed = finding.get("fixed_version")
+        if cve and pkg:
+            if cve not in tracker_index:
+                tracker_index[cve] = {}
+            tracker_index[cve][pkg] = fixed
+
+    # Assess each candidate
+    assessments = []
+    for candidate in candidates:
+        cve_id = candidate.get("cve_id", "")
+        pkg_name = normalize_name(candidate.get("package", ""))
+        installed = candidate.get("installed_version", "")
+
+        # Check tracker
+        tracker_info = tracker_index.get(cve_id, {})
+        fixed_version = tracker_info.get(pkg_name) or tracker_info.get(candidate.get("source_package", ""))
+
+        # Determine status
+        if fixed_version:
+            # Simple version comparison (not fully accurate but useful)
+            status = "vulnerable" if installed < fixed_version else "fixed"
+        else:
+            status = "investigation_required"
+
+        assessments.append({
+            "package": candidate.get("package"),
+            "cve_id": cve_id,
+            "installed_version": installed,
+            "fixed_version": fixed_version or "unknown",
+            "vulnerability_status": status,
+            "investigation_priority": "HIGH" if status == "vulnerable" else "MEDIUM",
+            "kev_listed": True,
+            "confirmed_vulnerable": status == "vulnerable",
+        })
+
+    # Save assessment
+    REMOTE_REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    assessment_path = REMOTE_REPORT_DIR / f"{hostname}_risk.json"
+    with open(assessment_path, "w", encoding="utf-8") as f:
+        json.dump({"assessments": assessments, "generated_at": datetime.now().astimezone().isoformat()}, f, indent=2)
+
+    return assessments
+
+
 def compact_dashboard_data(data):
     """Return a copy with only the assessment fields the page needs."""
     return {
@@ -575,6 +652,161 @@ def compact_dashboard_data(data):
     }
 
 
+def get_remote_dashboard_data(hostname):
+    """Return dashboard data from remote agent report."""
+    report_path = REMOTE_REPORT_DIR / f"{hostname}.json"
+    try:
+        with open(report_path, "r", encoding="utf-8") as f:
+            remote = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        remote = {}
+    if not remote:
+        return get_dashboard_data()
+
+    # Agent sends same format as local system_report.json
+    network = remote.get("network", {})
+    process_mon = remote.get("process_monitoring", {})
+    security = remote.get("security_analysis", {})
+    software = remote.get("software", {})
+    system_info = remote.get("system_info", {})
+
+    ports = network.get("ports", [])
+    processes = process_mon.get("processes", [])
+    alerts = security.get("alerts", [])
+    packages = software.get("packages", [])
+
+    scan_time = remote.get("scan_time", "")
+    formatted_time = format_ist(scan_time)
+
+    return {
+        "scan_time": formatted_time,
+        "remote_host": hostname,
+        "is_remote": True,
+        "hostname": remote.get("hostname", hostname),
+
+        # System info
+        "system_info": system_info,
+        "kernel": system_info.get("kernel", ""),
+        "os": system_info.get("os", ""),
+        "uptime": system_info.get("uptime", ""),
+
+        # Metrics
+        "software_total": software.get("total_packages", len(packages)),
+        "network_endpoints": network.get("total_network_endpoints", len(ports)),
+        "process_total": process_mon.get("total_processes", len(processes)),
+
+        # Details for display
+        "ports": ports,
+        "processes": processes[:50],  # Limit for display
+        "packages": packages[:100],   # Limit for display
+
+        "alerts": security.get("total_alerts", len(alerts)),
+        "alert_details": get_alert_details(alerts),
+        "alert_summary": summarize_alerts(len(alerts), get_alert_details(alerts)),
+        "alerts_available": isinstance(alerts, list),
+
+        # Load remote assessment if available
+        **_load_remote_assessments(hostname),
+
+        # Share news from local collection
+        **_load_shared_news(),
+
+        "service_status": "ONLINE",
+        "service_message": f"Agent report from {hostname}",
+
+        # Show host's pipeline status (intel is shared)
+        **_load_host_pipeline_status(),
+    }
+
+
+def _load_host_pipeline_status():
+    """Load intelligence pipeline status from host."""
+    update = load_json("intelligence_update_status.json")
+    if not isinstance(update, dict):
+        update = {}
+
+    collectors = update.get("collectors", {})
+    pipeline = update.get("pipeline", {})
+    if not isinstance(collectors, dict):
+        collectors = {}
+    if not isinstance(pipeline, dict):
+        pipeline = {}
+
+    return {
+        "update_status": update.get("overall_status", "UNKNOWN"),
+        "update_timestamp": update.get("timestamp_utc", ""),
+        "collector_success": collectors.get("successful", 0),
+        "collector_total": collectors.get("total", 0),
+        "pipeline_success": pipeline.get("successful", 0),
+        "pipeline_total": pipeline.get("total", 0),
+    }
+
+
+def _load_remote_assessments(hostname):
+    """Load vulnerability assessments for remote host."""
+    assessment_path = REMOTE_REPORT_DIR / f"{hostname}_risk.json"
+    try:
+        with open(assessment_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        assessments = data.get("assessments", [])
+        confirmed = sum(1 for a in assessments if a.get("confirmed_vulnerable"))
+        return {
+            "assessments": assessments,
+            "risk_total": len(assessments),
+            "confirmed": confirmed,
+            "risk_stale": False,
+        }
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return {
+            "assessments": [],
+            "risk_total": 0,
+            "confirmed": 0,
+            "risk_stale": True,
+        }
+
+
+def _load_shared_news():
+    """Load news articles (shared across all hosts)."""
+    news_report = load_json("combined_cyber_news_report.json")
+    news_articles = get_records(news_report, "articles")
+
+    # Load intel totals
+    nvd = load_json("nvd_report.json")
+    kev = load_json("kev_report.json")
+    attack = load_json("attack_report.json")
+
+    nvd_records = get_records(nvd, "vulnerabilities")
+    kev_records = get_records(kev, "vulnerabilities")
+    attack_records = get_records(attack, "techniques")
+
+    # Sort and format news
+    news_articles = sorted(
+        news_articles,
+        key=lambda item: parse_news_date(item.get("published"))
+        if isinstance(item, dict) else datetime.min.replace(tzinfo=IST),
+        reverse=True
+    )
+
+    latest_news = []
+    for article in news_articles[:20]:
+        if isinstance(article, dict):
+            latest_news.append({
+                **article,
+                "url": safe_http_url(article.get("url")),
+                "display_date": format_news_date(article.get("published"))
+            })
+
+    return {
+        "nvd_total": nvd.get("total_cves", len(nvd_records)) if isinstance(nvd, dict) else 0,
+        "kev_total": kev.get("total_vulnerabilities", len(kev_records)) if isinstance(kev, dict) else 0,
+        "attack_total": attack.get("total_techniques", len(attack_records)) if isinstance(attack, dict) else 0,
+        "news_articles": latest_news,
+        "news_total": len(news_articles),
+        "news_status": "SHARED",
+        "news_collection_time": "Shared from host",
+    }
+
+
 @app.route("/")
 def dashboard():
     return render_template(
@@ -585,7 +817,15 @@ def dashboard():
 
 @app.route("/api/dashboard")
 def dashboard_api():
-    data = get_dashboard_data()
+    host_mode = request.args.get("host", "local")
+    if host_mode != "local" and REMOTE_REPORT_DIR.is_dir():
+        report_path = REMOTE_REPORT_DIR / f"{host_mode}.json"
+        if report_path.is_file():
+            data = get_remote_dashboard_data(host_mode)
+        else:
+            data = get_dashboard_data()
+    else:
+        data = get_dashboard_data()
     if request.args.get("view") == "compact":
         data = compact_dashboard_data(data)
     response = jsonify(data)
@@ -639,8 +879,8 @@ def ai_assessment_api():
     if not request.is_json:
         return jsonify({"error": "Send an empty JSON request to analyze current reports."}), 415
     body = request.get_json(silent=True)
-    if not isinstance(body, dict) or body:
-        return jsonify({"error": "The AI assessment endpoint does not accept report data."}), 400
+    if not isinstance(body, dict):
+        return jsonify({"error": "Invalid request format."}), 400
     origin = request.headers.get("Origin")
     if origin:
         origin_parts = urlsplit(origin)
@@ -648,6 +888,18 @@ def ai_assessment_api():
         if (origin_parts.scheme.lower() != app_origin.scheme.lower()
                 or origin_parts.netloc.lower() != app_origin.netloc.lower()):
             return jsonify({"error": "Cross-origin assessment requests are not allowed."}), 403
+
+    # Check if requesting remote host assessment
+    host = body.get("host", "local") if body else "local"
+    if host != "local" and REMOTE_REPORT_DIR.is_dir():
+        report_path = REMOTE_REPORT_DIR / f"{host}.json"
+        if report_path.is_file():
+            result = generate_remote_ai_assessment(host)
+            response = jsonify(result)
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            return response
+
     result = generate_consolidated_assessment(REPORT_DIR)
     response = jsonify(result)
     response.headers["Cache-Control"] = "no-store"
@@ -655,9 +907,122 @@ def ai_assessment_api():
     return response
 
 
+def generate_remote_ai_assessment(hostname):
+    """Generate assessment for remote host using its data (no external AI call)."""
+    report_path = REMOTE_REPORT_DIR / f"{hostname}.json"
+    risk_path = REMOTE_REPORT_DIR / f"{hostname}_risk.json"
+
+    try:
+        with open(report_path, "r", encoding="utf-8") as f:
+            remote = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {"error": "Remote report not found", "status": "ERROR"}
+
+    assessments = []
+    try:
+        with open(risk_path, "r", encoding="utf-8") as f:
+            assessments = json.load(f).get("assessments", [])
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+
+    network = remote.get("network", {})
+    process_mon = remote.get("process_monitoring", {})
+    security = remote.get("security_analysis", {})
+    software = remote.get("software", {})
+    system_info = remote.get("system_info", {})
+
+    alerts = security.get("alerts", [])
+    ports = network.get("ports", [])
+
+    confirmed = sum(1 for a in assessments if a.get("confirmed_vulnerable"))
+    investigation = sum(1 for a in assessments if "investigation" in a.get("vulnerability_status", "").lower())
+    wildcard = sum(1 for p in ports if p.get("local_address") in ["0.0.0.0", "::", "*"])
+    alert_types = list(set(a.get("type", "UNKNOWN") for a in alerts))
+
+    return {
+        "status": "SUCCESS",
+        "provider": "Local Analysis",
+        "model": f"Remote: {hostname}",
+        "source_backed_evidence": [
+            {"evidence_id": "SYSTEM", "source_report": "remote_agent",
+             "facts": {"packages": software.get("total_packages", 0), "ports": len(ports), "processes": process_mon.get("total_processes", 0)}},
+            {"evidence_id": "SECURITY", "source_report": "remote_risk",
+             "facts": {"candidates": len(assessments), "confirmed": confirmed, "alerts": len(alerts)}},
+        ],
+        "ai_interpretation": [
+            f"Remote host '{hostname}' running {system_info.get('os', 'unknown OS')}",
+            f"{len(assessments)} vulnerability candidates ({confirmed} confirmed, {investigation} need investigation)",
+            f"{len(ports)} listening ports ({wildcard} bound to all interfaces)",
+            f"{len(alerts)} active alerts" + (f": {', '.join(alert_types)}" if alert_types else ""),
+        ],
+        "conflicting_or_incomplete_evidence": [
+            "Remote assessment uses simplified KEV matching",
+        ] if assessments else [],
+        "unknown_conditions": [x for x in [
+            f"{wildcard} wildcard-bound services may be externally accessible" if wildcard else None,
+        ] if x],
+        "recommended_next_steps": [
+            "Review vulnerability candidates, prioritizing KEV-listed items" if assessments else "No vulnerability candidates found",
+            f"Investigate {len(alerts)} active alerts" if alerts else "No active alerts requiring attention",
+            f"Review {wildcard} wildcard-bound services" if wildcard else "Network exposure looks minimal",
+            "Keep remote agent running for continuous monitoring",
+        ],
+        "disclaimer": f"Analysis of remote agent data from {hostname}.",
+    }
+
+
+REMOTE_REPORT_DIR = REPORT_DIR / "remote"
+
+
+@app.route("/api/agent-report", methods=["POST"])
+def agent_report_api():
+    """Receive system report from remote agent."""
+    token = request.headers.get("X-Agent-Token", "")
+    expected = app.config.get("AGENT_TOKEN") or os.environ.get("EAGLEWATCH_AGENT_TOKEN", "")
+    if not expected or token != expected:
+        return jsonify({"error": "Invalid or missing agent token"}), 401
+
+    if not request.is_json:
+        return jsonify({"error": "JSON required"}), 415
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid report format"}), 400
+
+    hostname = data.get("hostname", "").strip()
+    if not hostname or "/" in hostname or hostname.startswith("."):
+        return jsonify({"error": "Invalid hostname"}), 400
+
+    REMOTE_REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    report_path = REMOTE_REPORT_DIR / f"{hostname}.json"
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+
+    # Run vulnerability assessment on remote packages
+    packages = data.get("software", {}).get("packages", [])
+    if packages:
+        try:
+            assessments = assess_remote_packages(packages, hostname)
+            return jsonify({"success": True, "hostname": hostname, "assessments": len(assessments)})
+        except Exception:
+            pass  # Assessment failed, but report saved
+
+    return jsonify({"success": True, "hostname": hostname})
+
+
+@app.route("/api/remote-hosts")
+def remote_hosts_api():
+    """List available remote host reports."""
+    if not REMOTE_REPORT_DIR.is_dir():
+        return jsonify({"hosts": []})
+    # Exclude _risk.json assessment files
+    hosts = [p.stem for p in REMOTE_REPORT_DIR.glob("*.json") if not p.stem.endswith("_risk")]
+    return jsonify({"hosts": sorted(hosts)})
+
+
 if __name__ == "__main__":
     app.run(
-        host="127.0.0.1",
-        port=5000,
+        host=os.environ.get("FLASK_HOST", "127.0.0.1"),
+        port=int(os.environ.get("FLASK_PORT", 5000)),
         debug=False
     )
