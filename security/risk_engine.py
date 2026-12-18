@@ -250,11 +250,11 @@ def determine_vulnerability_status(
                 and apt_update_status == "UP_TO_DATE_WITH_CANDIDATE"):
             return STATUS_NO_KNOWN_VULNERABILITY
 
-        # Supporting changelog evidence alone — likely fixed but not certain
+        # Supporting changelog evidence alone: the CVE appears in a security
+        # release but explicit fix wording was not established and nothing
+        # confirms the installed version, so a person should check it.
         if changelog_strength == "SUPPORTING_CHANGELOG_EVIDENCE":
-            # No tracker match + changelog mentions CVE fix = likely fixed
-            # but without version confirmation, stay cautious
-            return STATUS_NO_KNOWN_VULNERABILITY
+            return STATUS_INVESTIGATION_REQUIRED
 
         # NVD version match but no tracker confirmation — needs investigation
         if nvd_assessment in ("MATCH", "PARTIAL_MATCH"):

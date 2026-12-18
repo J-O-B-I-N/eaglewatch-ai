@@ -233,18 +233,23 @@ class VulnerabilityStatusTests(unittest.TestCase):
         self.assertEqual(status, risk_engine.STATUS_NO_KNOWN_VULNERABILITY)
 
     def test_no_tracker_match_supporting_changelog(self):
-        """No tracker match + supporting changelog returns NO KNOWN VULNERABILITY."""
+        """Supporting changelog alone, without APT confirmation, needs review."""
         tracker_evidence = {
             "tracker_match": False,
             "tracker_assessment": None,
             "tracker_release_exact": None,
         }
 
-        status = risk_engine.determine_vulnerability_status(
-            tracker_evidence, "UNKNOWN", "SUPPORTING_CHANGELOG_EVIDENCE", True
-        )
-
-        self.assertEqual(status, risk_engine.STATUS_NO_KNOWN_VULNERABILITY)
+        for apt_status in (None, "UPDATE_AVAILABLE", "UNKNOWN"):
+            with self.subTest(apt_update_status=apt_status):
+                status = risk_engine.determine_vulnerability_status(
+                    tracker_evidence, "UNKNOWN",
+                    "SUPPORTING_CHANGELOG_EVIDENCE", True,
+                    apt_update_status=apt_status,
+                )
+                self.assertEqual(
+                    status, risk_engine.STATUS_INVESTIGATION_REQUIRED
+                )
 
     def test_no_tracker_match_supporting_changelog_with_apt_uptodate(self):
         """Supporting changelog + apt up-to-date returns NO KNOWN VULNERABILITY."""
