@@ -662,5 +662,25 @@ class FindingExclusionTests(unittest.TestCase):
         self.assertEqual(finding["assessment"], "vulnerable")
 
 
+
+class InvestigationPriorityTests(unittest.TestCase):
+    def test_priority_by_status_and_kev(self):
+        r = risk_engine
+        cases = {
+            (r.STATUS_VULNERABLE, True): "CRITICAL",
+            (r.STATUS_VULNERABLE, False): "HIGH",
+            (r.STATUS_POTENTIALLY_VULNERABLE, True): "HIGH",
+            (r.STATUS_POTENTIALLY_VULNERABLE, False): "MEDIUM",
+            (r.STATUS_INVESTIGATION_REQUIRED, True): "MEDIUM",
+            (r.STATUS_INVESTIGATION_REQUIRED, False): "MEDIUM",
+            (r.STATUS_NO_KNOWN_VULNERABILITY, True): "LOW",
+            (r.STATUS_DATA_UNAVAILABLE, False): "LOW",
+        }
+        for (status, kev), expected in cases.items():
+            with self.subTest(status=status, kev=kev):
+                self.assertEqual(
+                    r.determine_investigation_priority(status, kev), expected
+                )
+
 if __name__ == "__main__":
     unittest.main()

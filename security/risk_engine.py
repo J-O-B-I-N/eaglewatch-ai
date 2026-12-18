@@ -273,6 +273,22 @@ def determine_vulnerability_status(
     return STATUS_INVESTIGATION_REQUIRED
 
 
+def determine_investigation_priority(vulnerability_status, kev_listed):
+    """Return how urgently a person should look at this CVE.
+
+    Every assessed CVE comes from CISA KEV, so KEV listing only raises
+    priority where the evidence points at the installed version. Raising
+    INVESTIGATION REQUIRED too would rank it with POTENTIALLY VULNERABLE.
+    """
+    if vulnerability_status == STATUS_VULNERABLE:
+        return "CRITICAL" if kev_listed else "HIGH"
+    if vulnerability_status == STATUS_POTENTIALLY_VULNERABLE:
+        return "HIGH" if kev_listed else "MEDIUM"
+    if vulnerability_status == STATUS_INVESTIGATION_REQUIRED:
+        return "MEDIUM"
+    return "LOW"
+
+
 def calculate_risk_score(
     vulnerability_status,
     cvss_score,
@@ -993,15 +1009,9 @@ def assess_candidate(
     result["risk_score"] = risk_score
     result["risk_rationale"] = risk_rationale
 
-    # Update investigation priority based on status and KEV
-    if result["vulnerability_status"] == STATUS_VULNERABLE:
-        result["investigation_priority"] = "CRITICAL" if is_kev_listed else "HIGH"
-    elif result["vulnerability_status"] == STATUS_POTENTIALLY_VULNERABLE:
-        result["investigation_priority"] = "HIGH" if is_kev_listed else "MEDIUM"
-    elif result["vulnerability_status"] == STATUS_INVESTIGATION_REQUIRED:
-        result["investigation_priority"] = "MEDIUM"
-    else:
-        result["investigation_priority"] = "LOW"
+    result["investigation_priority"] = determine_investigation_priority(
+        result["vulnerability_status"], is_kev_listed
+    )
 
     # No automatic vulnerability or remediation confirmation.
     result["confirmed_vulnerable"] = False
