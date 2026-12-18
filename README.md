@@ -1,3 +1,6 @@
+<img width="1852" height="486" alt="Screenshot 2026-12-18 180918" src="https://github.com/user-attachments/assets/15d297ba-ac77-4fcc-9eac-755e97161b1f" />
+<img width="1828" height="921" alt="Screenshot 2026-12-18 180913" src="https://github.com/user-attachments/assets/c18a4a55-3af9-45b9-bf69-3bc32044ef20" />
+<img width="1915" height="1199" alt="Screenshot 2026-12-18 180901" src="https://github.com/user-attachments/assets/1c213ec5-85b7-452e-a455-ef86eb74d570" />
 <div align="center">
 
 # 🦅 EagleWatch AI
