@@ -12,8 +12,6 @@
 ![Platform](https://img.shields.io/badge/platform-Kali%20Linux-557C94?logo=linux&logoColor=white)
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 
-<img width="1917" height="1041" alt="EagleWatch AI dashboard preview" src="https://github.com/user-attachments/assets/4617128d-ebcd-4fb1-a643-3bf561ff93b6" />
-
 </div>
 
 EagleWatch AI watches a Linux machine and the public threat landscape together. It monitors local processes and network endpoints, inventories installed packages, checks them against vulnerabilities known to be exploited in the wild, and shows everything, along with live cyber news, in a single dashboard.
