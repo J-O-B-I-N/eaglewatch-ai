@@ -63,6 +63,11 @@ PIPELINE = [
         "report": "kali_package_report.json",
     },
     {
+        "name": "Debian Security Tracker",
+        "module": "intelligence.debian_security_collector",
+        "report": "debian_security_report.json",
+    },
+    {
         "name": "Changelog Evidence",
         "module": "security.changelog_checker",
         "report": "changelog_evidence.json",
@@ -197,6 +202,18 @@ REPORT_SCHEMAS = {
         "integers": ("total_packages_checked",),
         "timestamps": ("checked_at",),
         "length_matches": {"total_packages_checked": "packages"},
+    },
+    "intelligence.debian_security_collector": {
+        "lists": ("findings",),
+        "integers": (
+            "total_installed_packages",
+            "source_packages_checked",
+            "total_findings",
+            "vulnerable_count",
+            "uncertain_count",
+        ),
+        "timestamps": ("collected_at",),
+        "length_matches": {"total_findings": "findings"},
     },
     "security.changelog_checker": {
         "lists": ("results",),

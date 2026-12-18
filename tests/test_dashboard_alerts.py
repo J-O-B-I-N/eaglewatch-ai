@@ -49,7 +49,7 @@ def load_dashboard(security_analysis):
 
 
 def alert_section(page):
-    start = page.index('<div class="alert-list"')
+    start = page.index('<div class="alert-top-list"')
     return page[start:page.index("</section>", start)]
 
 
@@ -121,15 +121,15 @@ class DashboardAlertTests(unittest.TestCase):
 
     def test_no_alerts_differs_from_unavailable_data(self):
         _, page = load_dashboard({"total_alerts": 0, "alerts": []})
-        self.assertIn("No alerts in the latest scan.", alert_section(page))
+        self.assertIn("No active alerts", alert_section(page))
 
         for analysis in ({}, {"alerts": None}, {"total_alerts": 3},
                          {"total_alerts": 3, "alerts": []}):
             with self.subTest(analysis=analysis):
                 _, page = load_dashboard(analysis)
                 section = alert_section(page)
-                self.assertIn("Alert details are unavailable.", section)
-                self.assertNotIn("No alerts in the latest scan.", section)
+                self.assertIn("Alert scan data unavailable", section)
+                self.assertNotIn("No active alerts", section)
 
     def test_page_escapes_process_names(self):
         _, page = load_dashboard({

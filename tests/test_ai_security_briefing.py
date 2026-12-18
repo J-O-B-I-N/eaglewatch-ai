@@ -521,7 +521,12 @@ class GeminiBriefingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             write_current_reports(temporary_directory)
             with (
-                patch.dict(os.environ, {"GEMINI_API_KEY": secret}),
+                # Clear other provider keys to prevent failover
+                patch.dict(os.environ, {
+                    "GEMINI_API_KEY": secret,
+                    "GROQ_API_KEY": "",
+                    "OPENROUTER_API_KEY": "",
+                }),
                 patch(
                     "security.ai_briefing.requests.post",
                     return_value=response,
@@ -581,7 +586,12 @@ class GeminiBriefingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             write_current_reports(temporary_directory)
             with (
-                patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
+                # Clear other provider keys to prevent failover
+                patch.dict(os.environ, {
+                    "GEMINI_API_KEY": "test-key",
+                    "GROQ_API_KEY": "",
+                    "OPENROUTER_API_KEY": "",
+                }),
                 patch("security.ai_briefing.requests.post", return_value=response) as post,
             ):
                 with self.assertRaises(ai_briefing.BriefingError) as raised:
@@ -687,7 +697,12 @@ class GeminiBriefingTests(unittest.TestCase):
         router_ok = FakeResponse(payload={"model": "meta-llama/llama-3.3-70b-instruct:free", "choices": [{"message": {"content": content}}]})
         with tempfile.TemporaryDirectory() as directory:
             write_current_reports(directory)
-            with patch.dict(os.environ, {"OPENROUTER_API_KEY": "r-key"}), patch(
+            # Clear Gemini and Groq keys to ensure OpenRouter is used
+            with patch.dict(os.environ, {
+                "OPENROUTER_API_KEY": "r-key",
+                "GEMINI_API_KEY": "",
+                "GROQ_API_KEY": "",
+            }), patch(
                 "security.ai_briefing.requests.post", return_value=router_ok
             ) as post:
                 result = ai_briefing.generate_security_briefing(directory, now=NOW)
@@ -741,7 +756,12 @@ class GeminiBriefingTests(unittest.TestCase):
         paid_model = FakeResponse(payload={"model": "vendor/paid-model", "choices": [{"message": {"content": content}}]})
         with tempfile.TemporaryDirectory() as directory:
             write_current_reports(directory)
-            with patch.dict(os.environ, {"OPENROUTER_API_KEY": "r-key"}), patch(
+            # Clear Gemini and Groq keys to ensure OpenRouter is used
+            with patch.dict(os.environ, {
+                "OPENROUTER_API_KEY": "r-key",
+                "GEMINI_API_KEY": "",
+                "GROQ_API_KEY": "",
+            }), patch(
                 "security.ai_briefing.requests.post", return_value=paid_model
             ):
                 with self.assertRaises(ai_briefing.BriefingError) as raised:
@@ -761,7 +781,12 @@ class GeminiBriefingTests(unittest.TestCase):
         })
         with tempfile.TemporaryDirectory() as directory:
             write_current_reports(directory)
-            with patch.dict(os.environ, {"OPENROUTER_API_KEY": "r-key"}), patch(
+            # Clear Gemini and Groq keys to ensure OpenRouter is used
+            with patch.dict(os.environ, {
+                "OPENROUTER_API_KEY": "r-key",
+                "GEMINI_API_KEY": "",
+                "GROQ_API_KEY": "",
+            }), patch(
                 "security.ai_briefing.requests.post", return_value=paid_usage
             ):
                 with self.assertRaises(ai_briefing.BriefingError) as raised:

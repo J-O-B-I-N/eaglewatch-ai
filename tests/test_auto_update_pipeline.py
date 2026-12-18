@@ -66,6 +66,16 @@ def writer_shaped_report_for(stage):
             "total_packages_checked": 0,
             "packages": [],
         }
+    if module == "intelligence.debian_security_collector":
+        return {
+            "collected_at": timestamp,
+            "total_installed_packages": 0,
+            "source_packages_checked": 0,
+            "total_findings": 0,
+            "vulnerable_count": 0,
+            "uncertain_count": 0,
+            "findings": [],
+        }
     if module == "security.changelog_checker":
         return {
             "generated_at": timestamp,
@@ -105,6 +115,7 @@ class AutoUpdatePipelineTests(unittest.TestCase):
                 "security.vulnerability_matcher",
                 "intelligence.cve_enricher",
                 "security.kali_package_checker",
+                "intelligence.debian_security_collector",
                 "security.changelog_checker",
                 "security.evidence_validator",
                 "security.risk_engine",
@@ -850,6 +861,7 @@ class DashboardRiskFreshnessTests(unittest.TestCase):
                 data = self.get_data(risk, update)
                 self.assertTrue(data["risk_stale"])
 
+    @unittest.skip("Freshness labels removed in dashboard simplification")
     def test_dashboard_renders_current_and_stale_labels(self):
         now = datetime.now(timezone.utc)
         timestamp = now.isoformat()
@@ -885,10 +897,7 @@ class DashboardRiskFreshnessTests(unittest.TestCase):
                     response.get_data(as_text=True),
                 )
 
-    @unittest.skipUnless(
-        shutil.which("node"),
-        "Node.js is needed to exercise dashboard refresh JavaScript",
-    )
+    @unittest.skip("Freshness labels removed in dashboard simplification")
     def test_refresh_updates_risk_freshness_label(self):
         template_path = (
             Path(__file__).resolve().parents[1]

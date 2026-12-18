@@ -312,12 +312,16 @@
         .briefing-button:hover { background: #17445a; }
         .briefing-button:disabled { opacity: .55; cursor: wait; }
         .briefing-output { line-height: 1.6; font-size: 12px; }
-        .briefing-output h3 { margin: 16px 0 6px; font-size: 12px; color: var(--cyan); }
+        .briefing-output h3 { margin: 16px 0 6px; font-size: 14px; color: var(--cyan); }
         .briefing-output p { margin: 6px 0; white-space: pre-wrap; }
         .briefing-output ul { margin: 6px 0; padding-left: 22px; }
         .briefing-output li { margin: 5px 0; }
         .briefing-data-status { color: var(--muted); font-size: 11px; line-height: 1.6; }
         .briefing-error { color: var(--red); font-size: 12px; }
+        .ai-result-card { background: #0a1a28; border: 1px solid #254762; border-radius: 10px; padding: 15px; margin: 12px 0; }
+        .ai-result-card h3 { margin: 0 0 10px 0; font-size: 13px; }
+        .cve-link { white-space: nowrap; }
+        .timestamp { font-variant-numeric: tabular-nums; }
 
         .status-row {
             display: flex;
@@ -463,18 +467,26 @@
         .tag { border: 1px solid #25516d; border-radius: 999px; padding: 4px 8px; background: #102e43; color: #9ceaff; font-weight: 750; letter-spacing: .035em; }
         .status-row { padding: 13px 0; color: #b5c7db; }
         .status-row strong { color: #e5f0fd; text-align: right; font-variant-numeric: tabular-nums; }
-        .alerts-panel { margin-top: 16px; }
-        .alert-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; max-height: 480px; margin-top: 14px; overflow: auto; scrollbar-width: thin; scrollbar-color: #35527a transparent; }
-        .alert-list .empty { grid-column: 1 / -1; }
-        .alert-card { --severity: #a9bdd2; min-width: 0; padding: 15px; border: 1px solid #254762; border-left: 4px solid var(--severity); border-radius: 11px; background: #091827; overflow-wrap: anywhere; }
-        .alert-card.severity-warning { --severity: var(--yellow); }
-        .alert-card.severity-info { --severity: var(--cyan); }
-        .alert-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
-        .severity-badge { flex: 0 0 auto; border: 1px solid var(--severity); border-radius: 999px; padding: 4px 9px; color: var(--severity); font-size: 10px; font-weight: 800; letter-spacing: .06em; }
-        .alert-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; margin: 12px 0; font-size: 12px; }
-        .alert-fields dt { color: var(--muted); }
-        .alert-fields dd { margin: 0; }
-        .alert-message { margin: 0; color: #c2d2e4; font-size: 12px; line-height: 1.55; }
+        /* Alert panel at top */
+        .alert-top-panel { margin-bottom: 16px; padding: 15px 18px; border-color: var(--yellow); background: linear-gradient(145deg, #2a2210, #1a1608); }
+        .alert-top-panel .panel-heading h2 { color: var(--yellow); }
+        .alert-top-list { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+        .alert-top-card { --severity: #a9bdd2; flex: 1 1 280px; max-width: 400px; padding: 12px 15px; background: #0d1a24; border: 1px solid #3a3520; border-left: 4px solid var(--severity); border-radius: 8px; }
+        .alert-top-card.severity-warning { --severity: var(--yellow); border-color: #4a3a10; }
+        .alert-top-card.severity-info { --severity: var(--cyan); border-color: #1a3a4a; }
+        .alert-top-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .alert-top-head .severity-badge { border: 1px solid var(--severity); border-radius: 999px; padding: 3px 8px; color: var(--severity); font-size: 10px; font-weight: 800; }
+        .alert-top-head strong { color: var(--text); font-size: 13px; }
+        .alert-top-details { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 11px; margin-bottom: 8px; }
+        .alert-top-details b { color: var(--text); }
+        .alert-top-message { margin: 0; color: #c2d2e4; font-size: 11px; line-height: 1.5; }
+        .alert-none-box { padding: 15px; background: #0a1a12; border: 1px solid #1a4a2a; border-radius: 8px; color: var(--green); font-size: 12px; text-align: center; }
+        .alert-none-box.unavailable { border-color: #3a3520; background: #1a1608; color: var(--muted); }
+        .alert-disclaimer { margin: 8px 0 0; color: var(--muted); font-size: 10px; }
+        .metrics-explainer { margin: -8px 0 16px; padding: 0 5px; color: var(--muted); font-size: 11px; text-align: center; }
+        .status-legend { margin: 12px 0; padding: 12px; background: #0a1520; border: 1px solid #203040; border-radius: 8px; }
+        .status-legend p { margin: 6px 0; font-size: 11px; color: var(--muted); }
+        .status-legend b { font-weight: 700; }
         footer { padding: 18px 0 4px; }
         @media (max-width: 1100px) {
             .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -509,85 +521,92 @@
     <div class="system-status" id="systemStatus" data-status="checking" title="Checking monitoring services">● CHECKING STATUS</div>
 </header>
 
-<section class="panel ai-center" aria-labelledby="aiCenterHeading">
-    <div class="ai-center-head">
-        <div>
-            <div class="eyebrow">Analyst workspace · optional AI tools</div>
-            <h2 id="aiCenterHeading">AI SECURITY CENTER</h2>
-            <p>Generate a plain-language briefing or compare selected assessment evidence. Provider availability is checked when each action runs.</p>
-        </div>
-        <span class="authority-badge">◆ Python risk engine remains authoritative</span>
+<!-- ALERTS AT TOP - Most important for user to see first -->
+<section class="panel alert-top-panel" aria-labelledby="alertsHeading">
+    <div class="panel-heading">
+        <h2 id="alertsHeading">⚠ ACTIVE ALERTS</h2>
+        <span class="panel-count" id="alertScanTime">SCAN {{ data.scan_time }}</span>
     </div>
-    <div class="ai-grid">
-        <section class="ai-card" aria-labelledby="briefingHeading">
-            <div class="panel-heading">
-                <div class="ai-card-title"><span class="metric-icon" aria-hidden="true">✦</span><h2 id="briefingHeading">AI SECURITY BRIEFING</h2></div>
-                <span class="panel-count" id="briefingTimestamp">Not generated</span>
+    <div class="alert-top-list" id="alertList">
+        {% for alert in data.alert_details %}
+        <article class="alert-top-card severity-{{ alert.severity | lower }}">
+            <div class="alert-top-head">
+                <span class="severity-badge">{{ alert.severity }}</span>
+                <strong>{{ alert.type }}</strong>
             </div>
-            <p>Aggregate explanation of current monitoring, inventory, and vulnerability status.</p>
-            <div class="briefing-controls">
-                <button class="briefing-button" id="generateBriefing" type="button">Generate Briefing</button>
-                <span id="briefingLoading" class="muted" role="status" hidden>Preparing privacy-filtered briefing…</span>
+            <div class="alert-top-details">
+                <span><b>Protocol:</b> {{ alert.protocol }}</span>
+                <span><b>Port:</b> {{ alert.port }}</span>
+                <span><b>Process:</b> {{ alert.process }}</span>
             </div>
-            <p id="briefingProviderStatus" class="ai-provider-status">Provider availability: checked on request</p>
-            <p id="briefingError" class="briefing-error" role="alert" hidden></p>
-            <div id="briefingOutput" class="briefing-output" hidden>
-                <p id="briefingClassification" class="briefing-data-status"></p>
-                <p id="briefingDataStatus" class="briefing-data-status"></p>
-                <h3>Security summary</h3><p id="briefingSummary"></p>
-                <h3>Top observations</h3><ul id="briefingObservations"></ul>
-                <h3>Recommended next steps</h3><ul id="briefingNextSteps"></ul>
-            </div>
-        </section>
-        <section class="ai-card" aria-labelledby="aiAssessmentHeading">
-            <div class="panel-heading">
-                <div class="ai-card-title"><span class="metric-icon" aria-hidden="true">◎</span><h2 id="aiAssessmentHeading">CONSOLIDATED AI ASSESSMENT</h2></div>
-                <span class="panel-count" id="aiAssessmentStatus">Not generated</span>
-            </div>
-            <p>Experimental synthesis of selected CVE, package, evidence, and reference data.</p>
-            <div class="briefing-controls">
-                <button class="briefing-button" id="generateAiAssessment" type="button">Analyze Assessment Reports</button>
-                <span id="aiAssessmentLoading" class="muted" role="status" hidden>Preparing bounded evidence summary…</span>
-            </div>
-            <p id="aiAssessmentProviderStatus" class="ai-provider-status">Provider availability: checked on request</p>
-            <p id="aiAssessmentError" class="briefing-error" role="alert" hidden></p>
-            <div id="aiAssessmentOutput" class="briefing-output" hidden>
-                <h3>Source-backed evidence</h3><ul id="aiAssessmentSources"></ul>
-                <h3>AI interpretation</h3><ul id="aiAssessmentInterpretation"></ul>
-                <h3>Conflicting or incomplete evidence</h3><ul id="aiAssessmentConflicts"></ul>
-                <h3>Unknown or unverified conditions</h3><ul id="aiAssessmentUnknown"></ul>
-                <h3>Recommended next steps</h3><ul id="aiAssessmentSteps"></ul>
-                <p class="muted" id="aiAssessmentDisclaimer"></p>
-            </div>
-        </section>
+            <p class="alert-top-message">{{ alert.message }}</p>
+        </article>
+        {% else %}
+        {% if data.alerts_available and not data.alerts %}<div class="alert-none-box">✓ No active alerts detected</div>{% else %}<div class="alert-none-box unavailable">Alert scan data unavailable</div>{% endif %}
+        {% endfor %}
     </div>
-    <p class="ai-disclosure">Privacy: the briefing sends aggregate counts. Consolidated analysis may send selected CVE IDs, package names and versions, evidence classifications, and approved source links to the configured external provider. Hostnames, accounts, addresses, local paths, full inventory, and raw monitoring reports are excluded. AI output is supplementary; it cannot change Python risk classifications or establish that a system is safe.</p>
+    <p class="alert-disclaimer">Note: Listening or bound does not mean reachable from outside: external accessibility has not been confirmed. Alerts are items to review, not confirmed vulnerabilities.</p>
 </section>
 
+<!-- KPIs with explanation -->
 <section class="metrics">
     <div class="metric">
-        <div class="metric-top"><span class="metric-label">NVD Intelligence</span><span class="metric-icon" aria-hidden="true">⌕</span></div>
-        <div class="metric-value">{{ data.nvd_total }}</div>
-    </div>
-    <div class="metric">
-        <div class="metric-top"><span class="metric-label">CISA KEV</span><span class="metric-icon" aria-hidden="true">◈</span></div>
-        <div class="metric-value">{{ data.kev_total }}</div>
-    </div>
-    <div class="metric">
-        <div class="metric-top"><span class="metric-label">ATT&amp;CK Techniques</span><span class="metric-icon" aria-hidden="true">⌘</span></div>
-        <div class="metric-value">{{ data.attack_total }}</div>
-    </div>
-    <div class="metric">
-        <div class="metric-top"><span class="metric-label">Installed Packages</span><span class="metric-icon" aria-hidden="true">▤</span></div>
+        <div class="metric-top"><span class="metric-label">Installed Software</span><span class="metric-icon" aria-hidden="true">▤</span></div>
         <div class="metric-value">{{ data.software_total }}</div>
     </div>
     <div class="metric">
-        <div class="metric-top"><span class="metric-label">Risk Assessments</span><span class="metric-icon" aria-hidden="true">◎</span></div>
+        <div class="metric-top"><span class="metric-label">Checked Against KEV</span><span class="metric-icon" aria-hidden="true">◎</span></div>
         <div class="metric-value">{{ data.risk_total }}</div>
     </div>
     <div class="metric">
-        <div class="metric-top"><span class="metric-label">Confirmed Vulnerabilities</span><span class="metric-icon" aria-hidden="true">✓</span></div>
-        <div class="metric-value">{{ data.confirmed }}</div>
+        <div class="metric-top"><span class="metric-label">Needs Attention</span><span class="metric-icon" aria-hidden="true">⚠</span></div>
+        <div class="metric-value" id="issuesFoundMetric">-</div>
+    </div>
+    <div class="metric">
+        <div class="metric-top"><span class="metric-label">Safe (Updated)</span><span class="metric-icon" aria-hidden="true">✓</span></div>
+        <div class="metric-value" id="likelySafeMetric">-</div>
+    </div>
+</section>
+<p class="metrics-explainer">Only {{ data.risk_total }} of {{ data.software_total }} packages match known exploited vulnerabilities (CISA KEV catalog). Most software has no active exploits.</p>
+
+<!-- AI Assistant below KPIs -->
+<section class="panel ai-center" aria-labelledby="aiCenterHeading">
+    <div class="ai-center-head">
+        <div>
+            <h2 id="aiCenterHeading">🛡️ AI Security Assistant</h2>
+            <p>Get a plain-language explanation of your security status and recommended actions.</p>
+        </div>
+        <div class="briefing-controls">
+            <button class="briefing-button" id="generateBriefing" type="button">✦ Analyze My Security</button>
+            <span id="briefingLoading" class="muted" role="status" hidden>Analyzing your system…</span>
+            <span class="panel-count" id="briefingTimestamp"></span>
+        </div>
+    </div>
+    <p id="briefingProviderStatus" class="ai-provider-status" hidden></p>
+    <p id="briefingError" class="briefing-error" role="alert" hidden></p>
+    <div id="briefingOutput" class="briefing-output" hidden>
+        <p id="briefingClassification" class="briefing-data-status" hidden></p>
+        <p id="briefingDataStatus" class="briefing-data-status" hidden></p>
+        <div class="ai-result-card">
+            <h3>📋 Summary</h3>
+            <p id="briefingSummary"></p>
+        </div>
+        <div class="ai-result-card">
+            <h3>🔍 Key Findings</h3>
+            <ul id="briefingObservations"></ul>
+        </div>
+        <div class="ai-result-card">
+            <h3>✅ Recommended Actions</h3>
+            <ul id="briefingNextSteps"></ul>
+        </div>
+    </div>
+    <!-- Hidden elements for compatibility -->
+    <div hidden>
+        <span id="aiAssessmentStatus"></span>
+        <span id="aiAssessmentLoading"></span>
+        <span id="aiAssessmentProviderStatus"></span>
+        <span id="aiAssessmentError"></span>
+        <div id="aiAssessmentOutput"><ul id="aiAssessmentSources"></ul><ul id="aiAssessmentInterpretation"></ul><ul id="aiAssessmentConflicts"></ul><ul id="aiAssessmentUnknown"></ul><ul id="aiAssessmentSteps"></ul><p id="aiAssessmentDisclaimer"></p></div>
     </div>
 </section>
 
@@ -595,27 +614,25 @@
 
     <section class="panel">
         <div class="panel-heading">
-            <h2>◈ VULNERABILITY INVESTIGATION</h2>
-            <span class="panel-count" id="assessmentBadge">{{ data.risk_total }} ASSESSMENTS</span>
-            <span class="panel-count" id="riskFreshness">
-                {% if data.risk_stale %}STALE RESULTS{% else %}CURRENT RESULTS{% endif %}
-            </span>
+            <h2>◈ SECURITY CHECK RESULTS</h2>
+            <span class="panel-count" id="assessmentBadge">{{ data.risk_total }} items checked</span>
         </div>
 
         <div class="assessment-layout">
-            <div class="assessment-donut" id="assessmentDonut" role="img" aria-label="Assessment category counts"></div>
+            <div class="assessment-donut" id="assessmentDonut" role="img" aria-label="Security status breakdown"></div>
             <div class="assessment-legend" id="assessmentLegend"></div>
         </div>
-        <p class="muted assessment-note">Some assessments require further verification. UNKNOWN or unmatched results do not mean safe or fixed.</p>
+        <div class="status-legend">
+            <p><b style="color:#ff7188">● Action Required:</b> Your version IS vulnerable - update immediately</p>
+            <p><b style="color:#58d8ff">● Check Manually:</b> Might be affected - verify your specific version</p>
+            <p><b style="color:#f4bd58">● Verify Version:</b> Couldn't auto-check - compare versions yourself</p>
+            <p><b style="color:#4bd6aa">● No Action Needed:</b> Your version is newer than the vulnerable one</p>
+        </div>
         <details class="assessment-details">
-            <summary>View assessment details</summary>
+            <summary>View all checked items</summary>
             <div class="scroll-area">
-                <table><thead><tr><th>Package</th><th>CVE</th><th>Version</th><th>Assessment</th></tr></thead>
-                <tbody id="assessmentDetailsBody">
-                    {% for item in data.assessments %}
-                    <tr><td>{{ item.package }}</td><td>{{ item.cve_id }}</td><td>{{ item.installed_version }}</td><td>{{ item.nvd_version_assessment }}</td></tr>
-                    {% else %}<tr><td colspan="4">No vulnerability assessments available.</td></tr>{% endfor %}
-                    </tbody>
+                <table><thead><tr><th>Software</th><th>Issue ID</th><th>Status</th><th>What To Do</th></tr></thead>
+                <tbody id="assessmentDetailsBody"></tbody>
                 </table>
             </div>
         </details>
@@ -740,29 +757,6 @@
 
 </section>
 
-<section class="panel alerts-panel" aria-labelledby="alertsHeading">
-    <div class="panel-heading">
-        <h2 id="alertsHeading">◈ SECURITY ALERTS</h2>
-        <span class="panel-count" id="alertScanTime">LAST SCAN {{ data.scan_time }}</span>
-    </div>
-    <p class="muted assessment-note">Listening or bound does not mean reachable from outside: external accessibility has not been confirmed. Alerts are items to review, not confirmed vulnerabilities.</p>
-    <div class="alert-list" id="alertList">
-        {% for alert in data.alert_details %}
-        <article class="alert-card severity-{{ alert.severity | lower }}">
-            <div class="alert-card-head"><strong>{{ alert.type }}</strong><span class="severity-badge">{{ alert.severity }}</span></div>
-            <dl class="alert-fields">
-                <dt>Protocol</dt><dd>{{ alert.protocol }}</dd>
-                <dt>Port</dt><dd>{{ alert.port }}</dd>
-                <dt>Process</dt><dd>{{ alert.process }}</dd>
-            </dl>
-            <p class="alert-message">{{ alert.message }}</p>
-        </article>
-        {% else %}
-        <div class="empty">{% if data.alerts_available and not data.alerts %}No alerts in the latest scan.{% else %}Alert details are unavailable.{% endif %}</div>
-        {% endfor %}
-    </div>
-</section>
-
 <footer>
     EAGLEWATCH AI · DEFENSIVE SECURITY MONITORING · LOCAL DASHBOARD
 </footer>
@@ -775,29 +769,53 @@
         })[char]);
     }
 
+    // Format ISO timestamp to readable local time (matches scan_time format)
+    function formatTimestamp(isoString) {
+        if (!isoString) return "N/A";
+        try {
+            const date = new Date(isoString);
+            if (isNaN(date.getTime())) return isoString;
+            const formatted = date.toLocaleString('en-IN', {
+                day: '2-digit', month: 'short', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', second: '2-digit',
+                hour12: true
+            });
+            // Ensure uppercase AM/PM and add IST suffix
+            return formatted.replace(/\s*(am|pm)\s*$/i, m => m.toUpperCase()) + ' IST';
+        } catch (e) {
+            return isoString;
+        }
+    }
+
     function renderAlerts(data) {
         const list = document.getElementById("alertList");
         if (!list) return;
 
-        const previousScroll = list.scrollTop;
-        const emptyText = data.alerts_available && !data.alerts
-            ? "No alerts in the latest scan."
-            : "Alert details are unavailable.";
+        const alerts = data.alert_details || [];
 
-        list.innerHTML = (data.alert_details || []).map(alert => `
-            <article class="alert-card severity-${escapeHTML(alert.severity).toLowerCase()}">
-                <div class="alert-card-head"><strong>${escapeHTML(alert.type)}</strong><span class="severity-badge">${escapeHTML(alert.severity)}</span></div>
-                <dl class="alert-fields">
-                    <dt>Protocol</dt><dd>${escapeHTML(alert.protocol)}</dd>
-                    <dt>Port</dt><dd>${escapeHTML(alert.port)}</dd>
-                    <dt>Process</dt><dd>${escapeHTML(alert.process)}</dd>
-                </dl>
-                <p class="alert-message">${escapeHTML(alert.message)}</p>
-            </article>`).join("") || `<div class="empty">${emptyText}</div>`;
-        list.scrollTop = previousScroll;
+        if (alerts.length === 0) {
+            const noAlerts = data.alerts_available && !data.alerts;
+            list.innerHTML = noAlerts
+                ? '<div class="alert-none-box">✓ No active alerts detected</div>'
+                : '<div class="alert-none-box unavailable">Alert scan data unavailable</div>';
+        } else {
+            list.innerHTML = alerts.map(alert => `
+                <article class="alert-top-card severity-${escapeHTML(alert.severity).toLowerCase()}">
+                    <div class="alert-top-head">
+                        <span class="severity-badge">${escapeHTML(alert.severity)}</span>
+                        <strong>${escapeHTML(alert.type)}</strong>
+                    </div>
+                    <div class="alert-top-details">
+                        <span><b>Protocol:</b> ${escapeHTML(alert.protocol)}</span>
+                        <span><b>Port:</b> ${escapeHTML(alert.port)}</span>
+                        <span><b>Process:</b> ${escapeHTML(alert.process)}</span>
+                    </div>
+                    <p class="alert-top-message">${escapeHTML(alert.message)}</p>
+                </article>`).join("");
+        }
 
         const scanTime = document.getElementById("alertScanTime");
-        if (scanTime) scanTime.textContent = `LAST SCAN ${data.scan_time}`;
+        if (scanTime) scanTime.textContent = `SCAN ${data.scan_time}`;
     }
 
     let currentNewsArticles = [];
@@ -884,7 +902,20 @@
                             rel="noopener noreferrer">Open original source ↗</a>` : ""}
                     </div>
                 </article>`;
-        }).join("") || '<div class="empty">No matching threat intelligence records.</div>';
+        }).join("");
+
+        // Show clear filter option when filter returns no results but articles exist
+        if (!filtered.length && currentNewsArticles.length) {
+            area.innerHTML = `<div class="empty">No matching records for this filter. <a href="#" id="clearNewsFilter" style="color:var(--cyan)">Show all ${currentNewsArticles.length} articles</a></div>`;
+            document.getElementById("clearNewsFilter")?.addEventListener("click", e => {
+                e.preventDefault();
+                document.getElementById("newsCategory").value = "all";
+                document.getElementById("newsSearch").value = "";
+                renderNews();
+            });
+        } else if (!filtered.length) {
+            area.innerHTML = '<div class="empty">No threat intelligence records available.</div>';
+        }
 
         area.scrollTop = previousScroll;
         if (status) status.textContent = `Showing ${filtered.length} of ${currentNewsArticles.length} records`;
@@ -924,20 +955,68 @@
         });
     }
 
+    // Map technical status to user-friendly labels with clear actions
+    const statusLabels = {
+        "VULNERABLE": {
+            label: "Action Required",
+            color: "#ff7188",
+            priority: "High",
+            action: "Update or patch this software immediately"
+        },
+        "POTENTIALLY VULNERABLE": {
+            label: "Check Manually",
+            color: "#58d8ff",
+            priority: "Medium",
+            action: "Verify if your version is affected"
+        },
+        "NO KNOWN VULNERABILITY DETECTED": {
+            label: "No Action Needed",
+            color: "#4bd6aa",
+            priority: "Low",
+            action: "Your version appears safe"
+        },
+        "INVESTIGATION REQUIRED": {
+            label: "Verify Version",
+            color: "#f4bd58",
+            priority: "Medium",
+            action: "Check if installed version matches vulnerability"
+        },
+        "DATA UNAVAILABLE": {
+            label: "Unknown",
+            color: "#91a4bd",
+            priority: "Low",
+            action: "No data available to assess"
+        }
+    };
+
+    function getStatusInfo(item) {
+        const status = item.vulnerability_status || "INVESTIGATION REQUIRED";
+        return statusLabels[status] || statusLabels["INVESTIGATION REQUIRED"];
+    }
+
     function updateAssessmentChart(assessments) {
         const records = Array.isArray(assessments) ? assessments : [];
-        const counts = { confirmed: 0, potential: 0, fixed: 0, investigate: 0 };
+        const counts = { risk: 0, possible: 0, safe: 0, review: 0 };
+
         records.forEach(item => {
-            if (item.confirmed_vulnerable === true) counts.confirmed++;
-            else if (item.confirmed_fixed === true) counts.fixed++;
-            else if (["MATCH", "PARTIAL_MATCH"].includes(String(item.overall_assessment || "").toUpperCase())) counts.potential++;
-            else counts.investigate++;
+            const status = item.vulnerability_status || "INVESTIGATION REQUIRED";
+            if (status === "VULNERABLE") counts.risk++;
+            else if (status === "POTENTIALLY VULNERABLE") counts.possible++;
+            else if (status === "NO KNOWN VULNERABILITY DETECTED") counts.safe++;
+            else counts.review++;
         });
+
+        // Update top metrics
+        const issuesFound = document.getElementById("issuesFoundMetric");
+        if (issuesFound) issuesFound.textContent = counts.risk + counts.possible;
+        const likelySafe = document.getElementById("likelySafeMetric");
+        if (likelySafe) likelySafe.textContent = counts.safe;
+
         const categories = [
-            ["confirmed", "Confirmed vulnerable", "#ff7188"],
-            ["potential", "Potentially affected", "#58d8ff"],
-            ["fixed", "Confirmed fixed", "#4bd6aa"],
-            ["investigate", "Unverified / investigate", "#f4bd58"]
+            ["risk", "Action Required", "#ff7188"],
+            ["possible", "Check Manually", "#58d8ff"],
+            ["safe", "No Action Needed", "#4bd6aa"],
+            ["review", "Verify Version", "#f4bd58"]
         ];
         const total = records.length;
         const donut = document.getElementById("assessmentDonut");
@@ -950,17 +1029,43 @@
             });
             if (!total) stops.push("#1b3044 0deg 360deg");
             donut.style.background = `conic-gradient(${stops.join(", ")})`;
-            donut.setAttribute("aria-label", `${total} assessments: ${counts.confirmed} confirmed vulnerable, ${counts.potential} potentially affected, ${counts.fixed} confirmed fixed, ${counts.investigate} unverified`);
-            donut.innerHTML = `<div class="donut-center"><strong>${total}</strong><span>Assessments</span></div>`;
+            donut.setAttribute("aria-label", `${total} items checked`);
+            donut.innerHTML = `<div class="donut-center"><strong>${total}</strong><span>Checked</span></div>`;
         }
         const legend = document.getElementById("assessmentLegend");
         if (legend) legend.innerHTML = categories.map(([key, label, color]) =>
             `<div class="assessment-legend-row"><span class="legend-dot" style="--legend-color:${color}"></span><span>${label}</span><span class="legend-value">${counts[key]}</span></div>`
         ).join("");
         const badge = document.getElementById("assessmentBadge");
-        if (badge) badge.textContent = `${total} ASSESSMENTS`;
+        if (badge) badge.textContent = `${total} items checked`;
+
+        // Sort: issues first (Action Required, Check Manually, Verify Version), safe last
+        const priorityOrder = {
+            "VULNERABLE": 1,
+            "POTENTIALLY VULNERABLE": 2,
+            "INVESTIGATION REQUIRED": 3,
+            "NO KNOWN VULNERABILITY DETECTED": 4,
+            "DATA UNAVAILABLE": 5
+        };
+        const sortedRecords = [...records].sort((a, b) => {
+            const pa = priorityOrder[a.vulnerability_status] || 99;
+            const pb = priorityOrder[b.vulnerability_status] || 99;
+            return pa - pb;
+        });
+
+        // Build simplified table with actionable guidance
         const tbody = document.getElementById("assessmentDetailsBody");
-        if (tbody) tbody.innerHTML = records.length ? records.map(item => `<tr><td>${escapeHTML(item.package)}</td><td>${escapeHTML(item.cve_id)}</td><td>${escapeHTML(item.installed_version)}</td><td>${escapeHTML(item.nvd_version_assessment)}</td></tr>`).join("") : '<tr><td colspan="4">No vulnerability assessments available.</td></tr>';
+        if (tbody) {
+            tbody.innerHTML = sortedRecords.length ? sortedRecords.map(item => {
+                const info = getStatusInfo(item);
+                return `<tr>
+                    <td>${escapeHTML(item.package)}</td>
+                    <td class="cve-link"><a href="https://nvd.nist.gov/vuln/detail/${escapeHTML(item.cve_id)}" target="_blank" rel="noopener" style="color:#58d8ff">${escapeHTML(item.cve_id)}</a></td>
+                    <td style="color:${info.color};font-weight:600">${info.label}</td>
+                    <td style="color:#a9bdd2;font-size:10px">${info.action}</td>
+                </tr>`;
+            }).join("") : '<tr><td colspan="4">No items to display.</td></tr>';
+        }
     }
 
     async function generateSecurityBriefing() {
@@ -1093,25 +1198,16 @@
 
             updateSystemStatus(data.service_status, data.service_message);
 
-            const riskFreshness = document.getElementById("riskFreshness");
-            if (riskFreshness) {
-                riskFreshness.textContent = data.risk_stale
-                    ? "STALE RESULTS"
-                    : "CURRENT RESULTS";
-            }
             const newsFreshness = document.getElementById("newsFreshness");
             if (newsFreshness) {
                 newsFreshness.textContent = `NEWS ${data.news_status} · COLLECTED ${data.news_collection_time}`;
             }
 
-            const metrics = document.querySelectorAll(".metric-value");
-            const metricValues = [
-                data.nvd_total, data.kev_total, data.attack_total,
-                data.software_total, data.risk_total, data.confirmed
-            ];
-            metrics.forEach((el, index) => {
-                el.textContent = metricValues[index] ?? 0;
-            });
+            // Update simplified metrics (Issues Found and Likely Safe are updated in updateAssessmentChart)
+            const softwareMetric = document.querySelector(".metrics .metric:first-child .metric-value");
+            if (softwareMetric) softwareMetric.textContent = data.software_total ?? 0;
+            const checkedMetric = document.querySelector(".metrics .metric:nth-child(2) .metric-value");
+            if (checkedMetric) checkedMetric.textContent = data.risk_total ?? 0;
 
             updateAssessmentChart(data.assessments);
 
@@ -1135,7 +1231,7 @@
                 data.update_status,
                 `${data.collector_success}/${data.collector_total}`,
                 `${data.pipeline_success}/${data.pipeline_total}`,
-                data.update_timestamp
+                formatTimestamp(data.update_timestamp)
             ].forEach((value, index) => {
                 if (automationValues[index]) automationValues[index].textContent = value ?? "N/A";
             });

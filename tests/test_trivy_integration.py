@@ -222,7 +222,8 @@ class TrivyEvidenceTests(unittest.TestCase):
         }
         report = normalize_trivy_report(sample_report(), {"id": "kali"})
         assessment = risk_engine.assess_candidate(
-            candidate, {"CVE-2099-1234": {"configurations": []}}, {}, {}, report
+            candidate, {"CVE-2099-1234": {"configurations": []}}, {}, {},
+            trivy_report=report
         )
         assessment["nvd_version_assessment"] = "OUTSIDE_LISTED_RANGES"
         assessment["trivy_evidence"] = [
@@ -249,7 +250,8 @@ class TrivyEvidenceTests(unittest.TestCase):
         }
         trivy_report = normalize_trivy_report(sample_report(), {"id": "kali"})
         assessment = risk_engine.assess_candidate(
-            candidate, {"CVE-2099-1234": {"configurations": []}}, {}, {}, trivy_report
+            candidate, {"CVE-2099-1234": {"configurations": []}}, {}, {},
+            trivy_report=trivy_report
         )
         self.assertEqual(assessment["overall_assessment"], "UNKNOWN")
         self.assertEqual(assessment["trivy_evidence"][0]["status"], "UNRESOLVED")

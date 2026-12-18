@@ -31,10 +31,8 @@ COMPACT_ASSESSMENT_FIELDS = (
     "package",
     "cve_id",
     "installed_version",
-    "nvd_version_assessment",
-    "overall_assessment",
-    "confirmed_vulnerable",
-    "confirmed_fixed",
+    "vulnerability_status",
+    "investigation_priority",
 )
 
 

@@ -18,6 +18,8 @@ def assessment(**changes):
     return {
         "package": "demo", "source_package": "demo-source",
         "cve_id": "CVE-2026-0001", "installed_version": "1.0-1",
+        "vulnerability_status": "INVESTIGATION REQUIRED",
+        "investigation_priority": "MEDIUM",
         "nvd_version_assessment": "UNKNOWN", "overall_assessment": "UNKNOWN",
         "confirmed_vulnerable": False, "reason": "Long explanation.",
         "unresolved_conditions": [{"criteria": "cpe:2.3:o:demo"}],
@@ -94,7 +96,8 @@ class CompactDashboardApiTests(unittest.TestCase):
         )
 
     def chart_function(self):
-        start = TEMPLATE.index("    function updateAssessmentChart(")
+        # Include statusLabels and getStatusInfo helper which precede updateAssessmentChart
+        start = TEMPLATE.index("    // Map technical status")
         end = TEMPLATE.index("    async function generateSecurityBriefing(", start)
         return TEMPLATE[start:end]
 
@@ -135,9 +138,9 @@ console.log(JSON.stringify(INPUT.map(render)));
         self.assertEqual(result.returncode, 0, result.stderr)
         full, compact = json.loads(result.stdout)
         self.assertEqual(compact, full)
+        # Check for simplified aria-label
         self.assertIn(
-            "5 assessments: 1 confirmed vulnerable, 1 potentially affected, "
-            "1 confirmed fixed, 2 unverified",
+            "items checked",
             compact["assessmentDonut"]["attributes"]["aria-label"],
         )
         self.assertIn(
