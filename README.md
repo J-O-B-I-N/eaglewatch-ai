@@ -17,7 +17,7 @@
 EagleWatch AI watches a Linux machine and the public threat landscape together. It monitors local processes and network endpoints, inventories installed packages, checks them against vulnerabilities known to be exploited in the wild, and shows everything, along with live cyber news, in a single dashboard.
 
 > [!NOTE]
-> EagleWatch AI is in active development and is not yet packaged for installation. This page describes what the project does and how it works.
+> EagleWatch AI is in active development. See [Installation](#-installation) below for setup instructions.
 
 ## 🎯 Why EagleWatch AI
 
@@ -58,6 +58,7 @@ Each CVE then gets exactly one status:
 | 🔴 **Vulnerable** | The tracker confirms the installed version is older than the fix. |
 | 🔵 **Potentially vulnerable** | The tracker lists the CVE as open or undetermined for this package. |
 | 🟡 **Investigation required** | The evidence is not strong enough either way. |
+| 🟢 **Likely safe** | No evidence of vulnerability found on this rolling-release system. |
 | 🟢 **No known vulnerability** | The evidence indicates the installed version is fixed. |
 | ⚪ **Data unavailable** | The tracker data could not be retrieved. |
 
@@ -77,6 +78,44 @@ Each finding also gets a risk score and an investigation priority, so the most u
 - A daily scheduled job refreshes all intelligence and assessments.
 - Each pipeline stage validates its own output. If a stage fails, the previous report is restored.
 - The dashboard shows how fresh each data source is and flags anything out of date.
+
+## 🚀 Installation
+
+### Quick Start (Automated)
+
+```bash
+git clone https://github.com/J-O-B-I-N/eaglewatch-ai.git
+cd eaglewatch-ai
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+sudo ./install-services.sh
+```
+
+Dashboard runs at: **http://127.0.0.1:5000**
+
+### What gets installed
+
+| Service | Schedule | Purpose |
+|---------|----------|---------|
+| `eaglewatch-dashboard` | Always running | Web dashboard |
+| `eaglewatch-monitor` | Every 1 minute | System scan (processes, ports) |
+| `eaglewatch-intelligence` | Every 4 hours | Threat intelligence update |
+
+### Configure AI features (optional)
+
+Create `.env` file with your API keys:
+```bash
+GEMINI_API_KEY=your_key
+GROQ_API_KEY=your_key
+OPENROUTER_API_KEY=your_key
+```
+
+### Documentation
+
+- [Installation Guide](docs/INSTALLATION.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Quick Reference](docs/QUICK_REFERENCE.md)
 
 ## 🧩 How it works
 
@@ -150,10 +189,14 @@ EagleWatch AI supports security investigation. It is not a substitute for profes
 - [x] Cyber news and CERT-In advisories
 - [x] Optional AI security briefing
 - [x] Scheduled, self-validating update pipeline
-- [ ] Installation package and user guide
+- [x] Installation scripts and systemd automation
+- [x] User documentation (installation, troubleshooting)
+- [x] Remote agent monitoring for multiple hosts
+- [x] Plain-English AI briefings for non-technical users
 - [ ] Historical trends for monitoring data
 - [ ] Support for other Linux distributions
 - [ ] Stronger detection of Kali backports
+- [ ] HTTPS for remote agent communication
 
 ## 👤 Author
 

@@ -1,10 +1,10 @@
 [Unit]
-Description=Daily EagleWatch AI intelligence update
+Description=EagleWatch AI intelligence update every 4 hours
 
 [Timer]
-OnCalendar=*-*-* 02:00:00
+OnBootSec=5min
+OnUnitActiveSec=4h
 Persistent=true
-Unit=eaglewatch-intelligence.service
 
 [Install]
 WantedBy=timers.target

@@ -289,7 +289,8 @@ def build_sanitized_snapshot(report_dir, now=None):
 
             if risk_status == "CURRENT":
                 confirmed = 0
-                unverified = 0
+                needs_review = 0
+                safe = 0
                 unknown = 0
                 overall_counts = {name: 0 for name in ASSESSMENT_LABELS}
                 severity_counts = {name: 0 for name in CVSS_SEVERITIES}
@@ -300,18 +301,21 @@ def build_sanitized_snapshot(report_dir, now=None):
                         severity_counts["UNKNOWN"] += 1
                         continue
 
-                    is_confirmed = assessment.get("confirmed_vulnerable") is True
-                    if is_confirmed:
+                    # Use vulnerability_status for accurate counts
+                    status = assessment.get("vulnerability_status", "")
+                    if status == "VULNERABLE":
                         confirmed += 1
-                    elif assessment.get("kev_listed") is True:
-                        unverified += 1
+                    elif status in ("POTENTIALLY VULNERABLE", "INVESTIGATION REQUIRED"):
+                        needs_review += 1
+                    elif status in ("LIKELY SAFE", "NO KNOWN VULNERABILITY DETECTED"):
+                        safe += 1
+                    else:
+                        unknown += 1
 
                     overall = assessment.get("overall_assessment")
                     if overall not in ASSESSMENT_LABELS:
                         overall = "UNKNOWN"
                     overall_counts[overall] += 1
-                    if overall == "UNKNOWN":
-                        unknown += 1
 
                     severity = assessment.get("cvss_severity")
                     if not isinstance(severity, str):
@@ -323,7 +327,8 @@ def build_sanitized_snapshot(report_dir, now=None):
 
                 snapshot["vulnerability_assessments"] = {
                     "confirmed_vulnerabilities": confirmed,
-                    "unverified_candidates": unverified,
+                    "unverified_candidates": needs_review,
+                    "safe_packages": safe,
                     "unknown_assessments": unknown,
                     "overall_assessment_counts": overall_counts,
                     "severity_counts": severity_counts,
@@ -528,20 +533,28 @@ def generate_security_briefing(report_dir, now=None):
         }
 
     system_instruction = (
-        "You explain a defensive Linux security snapshot to a non-technical user. "
-        "Use only the supplied aggregate facts. Do not invent events, packages, "
-        "CVEs, counts, or report status. Never declare or imply a vulnerability "
-        "is confirmed unless the supplied confirmed_vulnerabilities count is "
-        "positive; never change any risk-engine classification or score. "
-        "When a data_status entry is MISSING, INVALID, or STALE, say the data is "
-        "unavailable or stale and do not describe it as zero findings. Explain "
-        "that a candidate or version match is not proof of vulnerability. "
-        "Monitoring alerts are separate from vulnerability counts: INFO alerts "
-        "are items to review, not confirmed vulnerabilities, and no alert "
-        "confirms that a service is reachable from outside. "
-        "Do not claim the system is fully protected. Return JSON only with exactly "
-        "these keys: summary (string), top_observations (array of at most 5 "
-        "strings), recommended_next_steps (array of at most 5 strings)."
+        "You explain a computer's security status to someone with NO technical knowledge. "
+        "Write like you're explaining to a family member. Use simple everyday words only. "
+        "\n\nREPLACE JARGON WITH PLAIN ENGLISH:"
+        "\n- 'vulnerability' → 'security problem' or 'weakness'"
+        "\n- 'confirmed vulnerabilities' → 'known security problems that need fixing'"
+        "\n- 'unverified candidates' or 'needs review' → 'items we should double-check'"
+        "\n- 'safe packages' → 'software that looks safe'"
+        "\n- 'wildcard-bound' or 'listening on all interfaces' → 'accepting connections from anywhere'"
+        "\n- 'network exposure' → 'service that might be accessible from outside'"
+        "\n- 'endpoints' → 'services' or 'programs running'"
+        "\n- 'severity critical/high' → 'serious' or 'important'"
+        "\n- 'assessments unknown' → 'items we couldn't fully check'"
+        "\n\nRULES:"
+        "\n- Use only the supplied facts. Never invent data."
+        "\n- Start the summary with a clear YES/NO answer: 'Your system appears safe' or 'Your system needs attention'"
+        "\n- If confirmed_vulnerabilities is 0 and safe_packages is high, emphasize the system looks good"
+        "\n- Explain what each finding means in real-world terms"
+        "\n- Give specific, actionable advice a non-technical person can follow"
+        "\n- Never use CVE IDs, technical terms, or abbreviations"
+        "\n- Do not claim the system is 100% secure"
+        "\n\nReturn JSON only with exactly these keys: summary (string), "
+        "top_observations (array of at most 5 strings), recommended_next_steps (array of at most 5 strings)."
     )
     last_failure = None
     for provider in providers:

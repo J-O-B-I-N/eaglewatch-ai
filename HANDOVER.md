@@ -1,7 +1,7 @@
 # EagleWatch AI — Developer Handover
 
 **Date:** December 2026  
-**Last Session:** Remote agent monitoring implementation  
+**Last Session:** Dashboard UI improvements and systemd automation  
 **Repository:** https://github.com/J-O-B-I-N/eaglewatch-ai
 
 ---
@@ -14,15 +14,19 @@ The project is a working security monitoring dashboard with:
 - Evidence-based vulnerability assessment
 - Cyber news aggregation (RSS + CERT-In)
 - Optional AI security briefing (Gemini/Groq/OpenRouter)
-- **NEW: Remote agent monitoring for multiple hosts**
+- Remote agent monitoring for multiple hosts
+- **Fully automated via systemd services**
 
 ### Recent Changes (This Session)
 
-1. **Removed SSH-based remote scanning** — was storing credentials in memory
-2. **Added `remote_agent.py`** — standalone Python script for target machines
-3. **Added remote vulnerability assessment** — KEV matching on remote packages
-4. **Added host-specific AI analysis** — separate analysis per host
-5. **Shared news/intel** — remote hosts see host's collected intelligence
+1. **Simplified Security Overview UI** — Merged stats into single panel, removed confusing donut chart
+2. **Added "LIKELY SAFE" status** — Packages with no evidence of vulnerability on rolling-release distros
+3. **Added "View listening ports"** — Expandable section showing all ports and processes
+4. **Process names now visible** — System monitor runs as root via systemd
+5. **Plain-English AI briefings** — Rewrote prompts to avoid jargon
+6. **Systemd automation** — Dashboard, monitoring, and intelligence updates run automatically
+7. **Fixed staleness detection** — Manual risk engine runs no longer marked as stale
+8. **Created documentation** — Installation, troubleshooting, and quick reference guides
 
 ---
 
@@ -157,19 +161,50 @@ The project is a working security monitoring dashboard with:
 
 ## Environment Setup
 
-### Host Machine
+### Automated Setup (Recommended)
+
+```bash
+cd /home/kali/eaglewatch-ai
+sudo ./install-services.sh
+```
+
+This installs systemd services that run automatically:
+- **Dashboard:** Always running at http://127.0.0.1:5000
+- **System monitor:** Every 1 minute (runs as root for process visibility)
+- **Intelligence update:** Every 4 hours
+
+### Service Management
+
+```bash
+# Check status
+sudo systemctl status eaglewatch-dashboard
+sudo systemctl list-timers | grep eaglewatch
+
+# Restart after code changes
+sudo systemctl restart eaglewatch-dashboard
+
+# Trigger manual scans
+sudo systemctl start eaglewatch-monitor
+sudo systemctl start eaglewatch-intelligence
+
+# View logs
+sudo journalctl -u eaglewatch-dashboard -f
+```
+
+### Manual Setup (Alternative)
+
 ```bash
 cd /home/kali/eaglewatch-ai
 source venv/bin/activate
 
-# Start dashboard (localhost only)
-PYTHONPATH=$PWD python3 dashboard/app.py
+# One-liner startup
+./start.sh
 
-# Start dashboard (allow remote agents)
-PYTHONPATH=$PWD EAGLEWATCH_AGENT_TOKEN=<secret> FLASK_HOST=0.0.0.0 python3 dashboard/app.py
-
-# Run intelligence update
-python3 -m intelligence.auto_update
+# Or step by step
+set -a && source .env && set +a
+sudo python -m monitoring.system_monitor
+python -m intelligence.auto_update
+python -m dashboard.app
 
 # Run tests
 python3 -m pytest tests/ -v

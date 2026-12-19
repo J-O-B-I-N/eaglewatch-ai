@@ -483,7 +483,34 @@
         .alert-none-box { padding: 15px; background: #0a1a12; border: 1px solid #1a4a2a; border-radius: 8px; color: var(--green); font-size: 12px; text-align: center; }
         .alert-none-box.unavailable { border-color: #3a3520; background: #1a1608; color: var(--muted); }
         .alert-disclaimer { margin: 8px 0 0; color: var(--muted); font-size: 10px; }
-        .metrics-explainer { margin: -8px 0 16px; padding: 0 5px; color: var(--muted); font-size: 11px; text-align: center; }
+        .security-summary { margin-bottom: 18px; padding: 18px; background: #0a1520; border: 1px solid #203040; border-radius: 12px; }
+        .summary-main { display: flex; gap: 24px; justify-content: center; margin-bottom: 16px; }
+        .summary-number { text-align: center; }
+        .big-num { display: block; font-size: 36px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--yellow); }
+        .summary-number.safe .big-num { color: var(--green); }
+        .summary-number.danger .big-num { color: var(--red); }
+        .big-label { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+        .summary-bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: #1a2a3a; }
+        .bar-segment { height: 100%; transition: width .3s ease; }
+        .bar-danger { background: var(--red); }
+        .bar-warn { background: var(--yellow); }
+        .bar-safe { background: var(--green); }
+        .summary-context { margin-top: 12px; text-align: center; color: var(--muted); font-size: 11px; }
+        .breakdown-details { margin-top: 14px; border-top: 1px solid #203a53; }
+        .breakdown-details summary { padding: 12px 0 6px; color: #9edcf0; font-size: 11px; font-weight: 700; cursor: pointer; }
+        .port-details { margin-top: 14px; border-top: 1px solid #203a53; }
+        .port-details summary { padding: 12px 0 6px; color: #9edcf0; font-size: 11px; font-weight: 700; cursor: pointer; }
+        .port-list { max-height: 200px; overflow-y: auto; margin-top: 8px; }
+        .port-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; margin-bottom: 4px; background: #0a1520; border: 1px solid #203040; border-radius: 6px; font-size: 11px; }
+        .port-item .port-info { display: flex; gap: 12px; }
+        .port-item .port-num { color: var(--cyan); font-weight: 700; min-width: 50px; }
+        .port-item .port-proto { color: var(--muted); min-width: 35px; }
+        .port-item .port-addr { color: var(--muted); }
+        .port-item .port-process { color: var(--text); font-weight: 600; }
+        .breakdown-list { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 0; }
+        .breakdown-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #0d1b28; border: 1px solid #203040; border-radius: 8px; font-size: 11px; }
+        .breakdown-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .breakdown-item .count { font-weight: 700; color: var(--text); }
         .status-legend { margin: 12px 0; padding: 12px; background: #0a1520; border: 1px solid #203040; border-radius: 8px; }
         .status-legend p { margin: 6px 0; font-size: 11px; color: var(--muted); }
         .status-legend b { font-weight: 700; }
@@ -499,14 +526,13 @@
         }
         @media (max-width: 560px) {
             body { padding: 13px; }
-            .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-            .metric { min-height: 105px; padding: 13px; }
-            .metric-value { font-size: 24px; }
             .workspace, .lower-workspace { grid-template-columns: minmax(0, 1fr); }
             .news-tools { grid-template-columns: 1fr; }
             .assessment-layout { grid-template-columns: 1fr; gap: 17px; }
             .assessment-donut { width: 150px; }
             .authority-badge { white-space: normal; }
+            .summary-main { flex-wrap: wrap; gap: 16px; }
+            .big-num { font-size: 28px; }
         }
 
         /* Host toggle */
@@ -567,26 +593,6 @@
     <p class="alert-disclaimer">Note: Listening or bound does not mean reachable from outside: external accessibility has not been confirmed. Alerts are items to review, not confirmed vulnerabilities.</p>
 </section>
 
-<!-- KPIs with explanation -->
-<section class="metrics">
-    <div class="metric">
-        <div class="metric-top"><span class="metric-label">Installed Software</span><span class="metric-icon" aria-hidden="true">▤</span></div>
-        <div class="metric-value">{{ data.software_total }}</div>
-    </div>
-    <div class="metric">
-        <div class="metric-top"><span class="metric-label">Checked Against KEV</span><span class="metric-icon" aria-hidden="true">◎</span></div>
-        <div class="metric-value">{{ data.risk_total }}</div>
-    </div>
-    <div class="metric">
-        <div class="metric-top"><span class="metric-label">Needs Attention</span><span class="metric-icon" aria-hidden="true">⚠</span></div>
-        <div class="metric-value" id="issuesFoundMetric">-</div>
-    </div>
-    <div class="metric">
-        <div class="metric-top"><span class="metric-label">Safe (Updated)</span><span class="metric-icon" aria-hidden="true">✓</span></div>
-        <div class="metric-value" id="likelySafeMetric">-</div>
-    </div>
-</section>
-<p class="metrics-explainer">Only {{ data.risk_total }} of {{ data.software_total }} packages match known exploited vulnerabilities (CISA KEV catalog). Most software has no active exploits.</p>
 
 <!-- AI Assistant below KPIs -->
 <section class="panel ai-center" aria-labelledby="aiCenterHeading">
@@ -633,20 +639,38 @@
 
     <section class="panel">
         <div class="panel-heading">
-            <h2>◈ SECURITY CHECK RESULTS</h2>
-            <span class="panel-count" id="assessmentBadge">{{ data.risk_total }} items checked</span>
+            <h2>◈ SECURITY OVERVIEW</h2>
+            <span class="panel-count" id="assessmentBadge">{{ data.risk_total }} of {{ data.software_total }} packages checked against KEV</span>
         </div>
 
-        <div class="assessment-layout">
-            <div class="assessment-donut" id="assessmentDonut" role="img" aria-label="Security status breakdown"></div>
-            <div class="assessment-legend" id="assessmentLegend"></div>
+        <div class="security-summary">
+            <div class="summary-main">
+                <div class="summary-number" id="summaryReview">
+                    <span class="big-num" id="issuesFoundMetric">-</span>
+                    <span class="big-label">to review</span>
+                </div>
+                <div class="summary-number safe" id="summarySafe">
+                    <span class="big-num" id="likelySafeMetric">-</span>
+                    <span class="big-label">confirmed safe</span>
+                </div>
+                <div class="summary-number danger" id="summaryVulnerable" hidden>
+                    <span class="big-num" id="confirmedVulnMetric">0</span>
+                    <span class="big-label">vulnerable</span>
+                </div>
+            </div>
+            <div class="summary-bar" id="summaryBar">
+                <span class="bar-segment bar-danger" id="barDanger"></span>
+                <span class="bar-segment bar-warn" id="barWarn"></span>
+                <span class="bar-segment bar-safe" id="barSafe"></span>
+            </div>
+            <div class="summary-context">
+                <span id="statSoftwareTotal">{{ data.software_total }}</span> packages installed · <span id="statRiskTotal">{{ data.risk_total }}</span> matched KEV catalog
+            </div>
         </div>
-        <div class="status-legend">
-            <p><b style="color:#ff7188">● Action Required:</b> Your version IS vulnerable - update immediately</p>
-            <p><b style="color:#58d8ff">● Check Manually:</b> Might be affected - verify your specific version</p>
-            <p><b style="color:#f4bd58">● Verify Version:</b> Couldn't auto-check - compare versions yourself</p>
-            <p><b style="color:#4bd6aa">● No Action Needed:</b> Your version is newer than the vulnerable one</p>
-        </div>
+        <details class="breakdown-details">
+            <summary>View breakdown</summary>
+            <div class="breakdown-list" id="breakdownList"></div>
+        </details>
         <details class="assessment-details">
             <summary>View all checked items</summary>
             <div class="scroll-area">
@@ -744,6 +768,12 @@
             <span>Security Alerts</span>
             <strong id="metricAlertSummary">{{ data.alert_summary }}</strong>
         </div>
+        <details class="port-details">
+            <summary>View listening ports</summary>
+            <div class="port-list" id="portList">
+                <div class="empty">Loading...</div>
+            </div>
+        </details>
         <div class="status-row">
             <span>Last System Scan</span>
             <strong id="metricScanTime">{{ data.scan_time }}</strong>
@@ -804,6 +834,30 @@
         } catch (e) {
             return isoString;
         }
+    }
+
+    function renderPorts(ports) {
+        const list = document.getElementById("portList");
+        if (!list) return;
+
+        if (!ports || ports.length === 0) {
+            list.innerHTML = '<div class="empty">No listening ports detected</div>';
+            return;
+        }
+
+        // Sort by port number
+        const sorted = [...ports].sort((a, b) => (a.port || 0) - (b.port || 0));
+
+        list.innerHTML = sorted.map(p => `
+            <div class="port-item">
+                <div class="port-info">
+                    <span class="port-num">:${escapeHTML(p.port)}</span>
+                    <span class="port-proto">${escapeHTML(p.protocol)}</span>
+                    <span class="port-addr">${escapeHTML(p.local_address)}</span>
+                </div>
+                <span class="port-process">${escapeHTML(p.process || 'Unknown')}</span>
+            </div>
+        `).join("");
     }
 
     function renderAlerts(data) {
@@ -989,10 +1043,16 @@
             action: "Verify if your version is affected"
         },
         "NO KNOWN VULNERABILITY DETECTED": {
-            label: "No Action Needed",
+            label: "Confirmed Safe",
             color: "#4bd6aa",
             priority: "Low",
             action: "Your version appears safe"
+        },
+        "LIKELY SAFE": {
+            label: "Likely Safe",
+            color: "#4bd6aa",
+            priority: "Low",
+            action: "No evidence of vulnerability found"
         },
         "INVESTIGATION REQUIRED": {
             label: "Verify Version",
@@ -1021,42 +1081,48 @@
             const status = item.vulnerability_status || "INVESTIGATION REQUIRED";
             if (status === "VULNERABLE") counts.risk++;
             else if (status === "POTENTIALLY VULNERABLE") counts.possible++;
-            else if (status === "NO KNOWN VULNERABILITY DETECTED") counts.safe++;
+            else if (status === "NO KNOWN VULNERABILITY DETECTED" || status === "LIKELY SAFE") counts.safe++;
             else counts.review++;
         });
 
-        // Update top metrics
+        const toReview = counts.risk + counts.possible + counts.review;
+        const total = records.length;
+
+        // Update main numbers
         const issuesFound = document.getElementById("issuesFoundMetric");
-        if (issuesFound) issuesFound.textContent = counts.risk + counts.possible;
+        if (issuesFound) issuesFound.textContent = toReview;
         const likelySafe = document.getElementById("likelySafeMetric");
         if (likelySafe) likelySafe.textContent = counts.safe;
-
-        const categories = [
-            ["risk", "Action Required", "#ff7188"],
-            ["possible", "Check Manually", "#58d8ff"],
-            ["safe", "No Action Needed", "#4bd6aa"],
-            ["review", "Verify Version", "#f4bd58"]
-        ];
-        const total = records.length;
-        const donut = document.getElementById("assessmentDonut");
-        if (donut) {
-            let angle = 0;
-            const stops = categories.map(([key, , color]) => {
-                const start = angle;
-                angle += total ? counts[key] / total * 360 : 0;
-                return `${color} ${start}deg ${angle}deg`;
-            });
-            if (!total) stops.push("#1b3044 0deg 360deg");
-            donut.style.background = `conic-gradient(${stops.join(", ")})`;
-            donut.setAttribute("aria-label", `${total} items checked`);
-            donut.innerHTML = `<div class="donut-center"><strong>${total}</strong><span>Checked</span></div>`;
+        const confirmedVuln = document.getElementById("confirmedVulnMetric");
+        const vulnSection = document.getElementById("summaryVulnerable");
+        if (confirmedVuln && vulnSection) {
+            confirmedVuln.textContent = counts.risk;
+            vulnSection.hidden = counts.risk === 0;
         }
-        const legend = document.getElementById("assessmentLegend");
-        if (legend) legend.innerHTML = categories.map(([key, label, color]) =>
-            `<div class="assessment-legend-row"><span class="legend-dot" style="--legend-color:${color}"></span><span>${label}</span><span class="legend-value">${counts[key]}</span></div>`
-        ).join("");
-        const badge = document.getElementById("assessmentBadge");
-        if (badge) badge.textContent = `${total} items checked`;
+
+        // Update bar
+        const barDanger = document.getElementById("barDanger");
+        const barWarn = document.getElementById("barWarn");
+        const barSafe = document.getElementById("barSafe");
+        if (barDanger && barWarn && barSafe && total > 0) {
+            barDanger.style.width = `${(counts.risk / total) * 100}%`;
+            barWarn.style.width = `${((counts.possible + counts.review) / total) * 100}%`;
+            barSafe.style.width = `${(counts.safe / total) * 100}%`;
+        }
+
+        // Update breakdown
+        const breakdown = document.getElementById("breakdownList");
+        if (breakdown) {
+            const items = [
+                { label: "Confirmed vulnerable", count: counts.risk, color: "#ff7188" },
+                { label: "Likely affected", count: counts.possible, color: "#58d8ff" },
+                { label: "Needs version check", count: counts.review, color: "#f4bd58" },
+                { label: "Confirmed safe", count: counts.safe, color: "#4bd6aa" },
+            ].filter(item => item.count > 0);
+            breakdown.innerHTML = items.map(item =>
+                `<div class="breakdown-item"><span class="breakdown-dot" style="background:${item.color}"></span><span class="count">${item.count}</span> ${item.label}</div>`
+            ).join("");
+        }
 
         // Sort: issues first (Action Required, Check Manually, Verify Version), safe last
         const priorityOrder = {
@@ -1224,17 +1290,20 @@
                 newsFreshness.textContent = `NEWS ${data.news_status} · COLLECTED ${data.news_collection_time}`;
             }
 
-            // Update simplified metrics (Issues Found and Likely Safe are updated in updateAssessmentChart)
-            const softwareMetric = document.querySelector(".metrics .metric:first-child .metric-value");
-            if (softwareMetric) softwareMetric.textContent = data.software_total ?? 0;
-            const checkedMetric = document.querySelector(".metrics .metric:nth-child(2) .metric-value");
-            if (checkedMetric) checkedMetric.textContent = data.risk_total ?? 0;
+            // Update security stats
+            const statSoftware = document.getElementById("statSoftwareTotal");
+            if (statSoftware) statSoftware.textContent = data.software_total ?? 0;
+            const statRisk = document.getElementById("statRiskTotal");
+            if (statRisk) statRisk.textContent = data.risk_total ?? 0;
+            const badge = document.getElementById("assessmentBadge");
+            if (badge) badge.textContent = `${data.risk_total ?? 0} of ${data.software_total ?? 0} packages checked against KEV`;
 
             updateAssessmentChart(data.assessments);
 
             currentNewsArticles = data.news_articles || [];
             renderNews();
             renderAlerts(data);
+            renderPorts(data.ports || []);
 
             // Update System Monitoring metrics
             const el = id => document.getElementById(id);

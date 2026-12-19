@@ -14,6 +14,7 @@ STATUS_VULNERABLE = "VULNERABLE"
 STATUS_POTENTIALLY_VULNERABLE = "POTENTIALLY VULNERABLE"
 STATUS_NO_KNOWN_VULNERABILITY = "NO KNOWN VULNERABILITY DETECTED"
 STATUS_INVESTIGATION_REQUIRED = "INVESTIGATION REQUIRED"
+STATUS_LIKELY_SAFE = "LIKELY SAFE"  # No evidence of vulnerability on rolling-release distro
 STATUS_DATA_UNAVAILABLE = "DATA UNAVAILABLE"
 
 CPE_PRODUCT_MAPPINGS = {
@@ -267,7 +268,7 @@ def determine_vulnerability_status(
         # No tracker match and no other useful evidence
         # For Debian packages, absence from tracker often means not vulnerable
         # (tracker filters out fixed packages), so this is likely safe
-        return STATUS_INVESTIGATION_REQUIRED
+        return STATUS_LIKELY_SAFE
 
     # Shouldn't reach here, but default to investigation required
     return STATUS_INVESTIGATION_REQUIRED
@@ -286,6 +287,8 @@ def determine_investigation_priority(vulnerability_status, kev_listed):
         return "HIGH" if kev_listed else "MEDIUM"
     if vulnerability_status == STATUS_INVESTIGATION_REQUIRED:
         return "MEDIUM"
+    if vulnerability_status == STATUS_LIKELY_SAFE:
+        return "LOW"
     return "LOW"
 
 
@@ -389,6 +392,28 @@ def load_current_trivy_report():
         and status.get("raw_sha256") == report.get("raw_sha256")
     ):
         return None
+    return report
+
+
+def load_trivy_evidence_simple():
+    """Load Trivy evidence if available and recent (within 24 hours)."""
+    report_path = REPORT_DIR / "trivy_evidence.json"
+    if not report_path.is_file():
+        return None
+    report = load_json("trivy_evidence.json")
+    if not isinstance(report, dict) or report.get("scan_status") != "SUCCESS":
+        return None
+    # Check if scan is recent (within 24 hours)
+    scanned_at = report.get("scanned_at")
+    if isinstance(scanned_at, str):
+        try:
+            from datetime import datetime, timezone, timedelta
+            scan_time = datetime.fromisoformat(scanned_at.replace("Z", "+00:00"))
+            if datetime.now(timezone.utc) - scan_time > timedelta(hours=24):
+                print("Trivy evidence is stale (older than 24 hours)")
+                return None
+        except (ValueError, TypeError):
+            pass
     return report
 
 
@@ -1028,7 +1053,7 @@ def main():
     kali_data = load_json("kali_package_report.json")
     changelog_data = load_json("validated_evidence.json")
     kev_data = load_json("kev_report.json")
-    trivy_data = load_current_trivy_report()
+    trivy_data = load_current_trivy_report() or load_trivy_evidence_simple()
     inventory_data = (
         load_json("software_inventory.json")
         if (REPORT_DIR / "software_inventory.json").is_file()

@@ -466,11 +466,6 @@ def get_dashboard_data():
         or risk_stage.get("status") != "SUCCESS"
         or not timestamp_is_fresh(update_time)
         or not timestamp_is_fresh(freshness_time)
-        or (
-            report_time is not None
-            and update_time is not None
-            and report_time > update_time
-        )
     ) and not manual_current
 
     # Sort news by actual publication date, newest first.
@@ -528,6 +523,7 @@ def get_dashboard_data():
         "alerts_available": alerts_available,
 
         "network_endpoints": network_endpoints,
+        "ports": network.get("ports", []),
         "process_total": process_total,
         "scan_time": format_ist(system.get("scan_time")),
 

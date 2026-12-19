@@ -1,0 +1,8 @@
+[Unit]
+Description=EagleWatch AI System Monitor
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/kali/eaglewatch-ai
+ExecStart=/home/kali/eaglewatch-ai/venv/bin/python -m monitoring.system_monitor

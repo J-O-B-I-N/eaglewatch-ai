@@ -1,0 +1,17 @@
+[Unit]
+Description=EagleWatch AI Dashboard
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=kali
+Group=kali
+WorkingDirectory=/home/kali/eaglewatch-ai
+EnvironmentFile=/home/kali/eaglewatch-ai/.env
+ExecStart=/home/kali/eaglewatch-ai/venv/bin/python -m dashboard.app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
