@@ -1,7 +1,5 @@
 import json
 import os
-import re
-import tempfile
 from pathlib import Path
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -837,48 +835,8 @@ def security_briefing_api():
         return jsonify({"error": "Send an empty JSON request to generate a briefing."}), 415
 
     request_body = request.get_json(silent=True)
-    if not isinstance(request_body, dict) or set(request_body) - {"host"}:
-        return jsonify({"error": "Only the selected host may be specified."}), 400
-
-    host = request_body.get("host", "local")
-    if not isinstance(host, str) or not host or (host != "local" and not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", host)):
-        return jsonify({"error": "Invalid host selection."}), 400
-
-    briefing_dir = REPORT_DIR
-    temporary_reports = None
-    if host != "local":
-        remote_path = REMOTE_REPORT_DIR / f"{host}.json"
-        try:
-            remote_path.resolve().relative_to(REMOTE_REPORT_DIR.resolve())
-            with remote_path.open("r", encoding="utf-8") as source:
-                remote = json.load(source)
-        except FileNotFoundError:
-            return jsonify({"error": f"No remote report is available for {host}. The local briefing was not used."}), 404
-        except (OSError, json.JSONDecodeError, ValueError):
-            return jsonify({"error": f"The remote report for {host} is invalid or unavailable."}), 422
-
-        if not isinstance(remote, dict) or not isinstance(remote.get("scan_time"), str):
-            return jsonify({"error": f"The remote report for {host} is missing required monitoring data."}), 422
-
-        software = remote.get("software")
-        if not isinstance(software, dict) or not isinstance(software.get("packages"), list):
-            return jsonify({"error": f"The remote report for {host} is missing its software inventory."}), 422
-
-        temporary_reports = tempfile.TemporaryDirectory(prefix="eaglewatch-briefing-")
-        briefing_dir = Path(temporary_reports.name)
-        system_report = {
-            "scan_time": remote["scan_time"],
-            "network": remote.get("network", {}),
-            "process_monitoring": remote.get("process_monitoring", {}),
-            "security_analysis": remote.get("security_analysis", {}),
-        }
-        inventory_report = {
-            "collected_at": remote["scan_time"],
-            "total_packages": software.get("total_packages", len(software["packages"])),
-            "software": software["packages"],
-        }
-        (briefing_dir / "system_report.json").write_text(json.dumps(system_report), encoding="utf-8")
-        (briefing_dir / "software_inventory.json").write_text(json.dumps(inventory_report), encoding="utf-8")
+    if not isinstance(request_body, dict) or request_body:
+        return jsonify({"error": "The briefing endpoint does not accept report data."}), 400
 
     origin = request.headers.get("Origin")
     if origin:
@@ -891,8 +849,7 @@ def security_briefing_api():
             return jsonify({"error": "Cross-origin briefing requests are not allowed."}), 403
 
     try:
-        briefing = generate_security_briefing(briefing_dir)
-        briefing["host"] = host
+        briefing = generate_security_briefing(REPORT_DIR)
     except BriefingError as error:
         status_code = {
             "not_configured": 503,
@@ -906,10 +863,6 @@ def security_briefing_api():
             "error": error.public_message,
             "error_code": error.code,
         }), status_code
-
-    finally:
-        if temporary_reports is not None:
-            temporary_reports.cleanup()
 
     response = jsonify(briefing)
     response.headers["Cache-Control"] = "no-store"
