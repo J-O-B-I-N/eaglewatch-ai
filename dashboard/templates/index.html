@@ -1166,24 +1166,16 @@
         output.hidden = true;
 
         try {
-            const requestedHost = currentHost;
             const response = await fetch("/api/security-briefing", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ host: requestedHost }),
+                body: "{}",
                 cache: "no-store"
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
                 throw new Error(data.error || "Briefing generation failed. Please try again.");
             }
-
-            if (requestedHost !== currentHost || data.host !== requestedHost) return;
-
-            const hostHeading = document.getElementById("briefingProviderStatus");
-            if (hostHeading) hostHeading.textContent = (data.ai_generated
-                ? `Provider: ${data.provider || "AI provider"} · ${data.model || "generated"}`
-                : "Provider: local summary; external AI was not used") + ` · Host: ${requestedHost}`;
 
             const classifications = data.engine_classifications || {};
             const classificationText = classifications.confirmed_vulnerabilities === null
@@ -1283,15 +1275,6 @@
         );
     }
 
-    function clearSecurityBriefingForHostChange() {
-        const output = document.getElementById("briefingOutput");
-        const errorBox = document.getElementById("briefingError");
-        const providerStatus = document.getElementById("briefingProviderStatus");
-        if (output) output.hidden = true;
-        if (errorBox) errorBox.hidden = true;
-        if (providerStatus) providerStatus.textContent = "Generate a new briefing for the selected host.";
-    }
-
     let currentHost = "local";
 
     async function refreshDashboard() {
@@ -1370,7 +1353,6 @@
         hostSelect.value = "";
         hostIp.textContent = "127.0.0.1";
         currentHost = "local";
-        clearSecurityBriefingForHostChange();
         const label = document.getElementById("activeHostLabel");
         if (label) label.textContent = "LOCAL HOST";
         refreshDashboard();
@@ -1382,7 +1364,6 @@
             hostLocal.classList.remove("active");
             hostIp.textContent = sel;
             currentHost = sel;
-            clearSecurityBriefingForHostChange();
             const label = document.getElementById("activeHostLabel");
             if (label) label.textContent = `REMOTE: ${sel.toUpperCase()}`;
             refreshDashboard();
